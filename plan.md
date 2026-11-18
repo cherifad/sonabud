@@ -1,6 +1,6 @@
 # Development Plan — Sonabud
 
-> **Last updated**: November 10, 2026
+> **Last updated**: November 18, 2026
 > **Protocol source of truth**: [`PROTOCOL.md`](PROTOCOL.md)
 > **Current state**: mocked Compose UI, bottom-anchored popup, bilingual UI,
 > documented RACE protocol, tested frame codec/parser, command queue and
@@ -698,13 +698,30 @@ Do not start V1 before the MVP is stable on a real device.
 
 ## 11. Immediate next action
 
-**M1 (continued)**: validate the GATT + initialization path and the debug system
-overlay on a real AB1565. Then start M2: repository/`ViewModel`, battery
-`0x0CD6`, partner relay `0x0D01` and real product UI wiring. The production
-overlay and permission flow come with M4; M0 leftovers (the empty settings
-screen) can follow.
+**M1/M2 hardware validation is blocked on the transport identity.** On the
+current test phone the earbuds answer FlyCC on BLE address `FC:70:…`
+(“MiTV-AYFR0”), but that address exposes no Airoha GATT service; the SPP
+fallback was attempted on the classic `07:11:…` device and the socket read
+failed. We need the exact device name/address shown by FlyCC and the classic
+address of the earbuds, then either:
 
-FOTA validation is pending a capture with real earbuds; the procedure is in
-[`docs/fota-validation.md`](docs/fota-validation.md).
+- target the correct BLE address and verify the Airoha GATT service, or
+- target the correct classic address and validate the SPP transport.
+
+Once the transport is confirmed, validate initialization, battery `0x0CD6`,
+partner relay `0x0D01` and ANC `0x0901`/`0x0E06` on the hardware.
+
+Then, in order:
+
+1. Release the pending fixes (Bluetooth-off state, connected/last-used devices,
+   unsupported-device message, retry, SPP fallback) as `0.4.3`.
+2. M2 leftovers: 30 s/foreground battery refresh, automatic reconnection to the
+   last device, settings screen (auto-show, forget device, diagnostics).
+3. M4 polish: accessibility, light/dark/landscape/large-font checks, production
+   overlay.
+4. M6 release: Play signing, R8 keep rules, internal test track.
+
+FOTA validation is still pending a capture with the real earbuds; the procedure
+is in [`docs/fota-validation.md`](docs/fota-validation.md).
 
 
