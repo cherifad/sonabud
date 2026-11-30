@@ -662,10 +662,6 @@ class BudsController private constructor(private val app: Application) {
                     Log.w(TAG, "Control link lost, reconnecting")
                     repository.detach()
                     _uiState.update { it.copy(error = BudsError.Timeout) }
-                    // The buds drop the channel on lid/case changes; reconnect
-                    // right away instead of waiting for the state to settle or
-                    // for the cooldown. connect() is idempotent (it cancels the
-                    // previous attempt).
                     if (!userDisconnected) {
                         memory.lastAddress
                             ?.let { address -> gatt.remoteDevice(address) }
@@ -724,6 +720,15 @@ class BudsController private constructor(private val app: Application) {
             }
         }
         val status = YfyBatteryParser.parse(frame) ?: return
+        Log.d(
+            TAG,
+            "YFY status event=${status.event} flags=0x%02X right=%s left=%s case=%s".format(
+                status.flags,
+                status.right.percent,
+                status.left.percent,
+                status.case.percent,
+            ),
+        )
         _uiState.update { current ->
             val updated = current.battery.copy(
                 leftPercent = status.left.percent ?: current.battery.leftPercent,

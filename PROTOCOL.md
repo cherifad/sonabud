@@ -477,7 +477,7 @@ Two sources exist:
    is `0x0D`:
 
 ```
-05 5B/5D <len LE> 00 21 0D <event> <right> <left> <case> <earStatus>
+05 5B/5D <len LE> 00 21 0D <event> <right> <left> <case> <flags>
 ```
 
 | Offset | Field | Meaning |
@@ -487,7 +487,7 @@ Two sources exist:
 | 8 | `right` | right battery: bit 7 = charging, bits 0–6 = percentage |
 | 9 | `left` | left battery, same encoding |
 | 10 | `case` | case battery, same encoding |
-| 11 | `earStatus` | earbud status (partially understood) |
+| 11 | `flags` | shared status flags; bit 7 = case lid open. **Not an in-ear status** on AB1571AM: bits 0–6 stayed `0x05` while each bud was inserted and removed. |
 
 The SDK does not filter the frame type for this packet; accept both `0x5B` and
 `0x5D`. The original app also defines a “registration” `0x2100` frame whose
@@ -1065,14 +1065,18 @@ only forwards indications drops every battery update. Frames without a matching
 pending request must be treated as unsolicited status.
 
 ```
-0D <event> <right> <left> <case> <earStatus>
+0D <event> <right> <left> <case> <flags>
 ```
 
 - events: `00` state, `05` battery, `06` lid/case, `07` game mode, `08` ANC mode
   (`payload[2]` = mode value, same 1–4 mapping).
 - battery byte: bit 7 = charging, bits 0–6 = percent.
 - verified by removing a bud and closing the lid: `64→E4` on the bud byte, bit 7
-  of `earStatus` follows the lid.
+  of `flags` follows the lid.
+- **in-ear detection is not exposed here.** A three-minute capture on AB1571AM
+  that inserted and removed the left bud, the right bud, then both, produced
+  only `0x05` (lid closed) and `0x85` (lid open) in this byte. Treat bits 0–6 as
+  "both earbuds present" and do not drive a wear indicator from them.
 
 ### 11.4 Battery
 

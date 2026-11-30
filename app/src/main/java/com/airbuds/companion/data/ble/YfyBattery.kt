@@ -20,7 +20,12 @@ data class YfyBatteryStatus(
     val right: YfyBatteryLevel,
     val left: YfyBatteryLevel,
     val case: YfyBatteryLevel,
-    val earStatus: Int,
+    /**
+     * Shared status flags. Bit 7 follows the case lid; bits 0–6 were constant
+     * `0x05` on AB1571AM, including while buds were inserted and removed, so
+     * this byte is **not** an in-ear/wear status on that firmware.
+     */
+    val flags: Int,
 )
 
 /** Parses the `0x2100` battery notification sent by YFY firmware. */
@@ -34,7 +39,7 @@ object YfyBatteryParser {
     private const val OFFSET_RIGHT = 2
     private const val OFFSET_LEFT = 3
     private const val OFFSET_CASE = 4
-    private const val OFFSET_EAR_STATUS = 5
+    private const val OFFSET_FLAGS = 5
     private const val MIN_PAYLOAD_SIZE = 6
     private const val MAX_PERCENT = 100
     private const val CHARGING_MASK = 0x80
@@ -56,7 +61,7 @@ object YfyBatteryParser {
             right = level(payload[OFFSET_RIGHT]),
             left = level(payload[OFFSET_LEFT]),
             case = level(payload[OFFSET_CASE]),
-            earStatus = payload[OFFSET_EAR_STATUS].toInt() and 0xFF,
+            flags = payload[OFFSET_FLAGS].toInt() and 0xFF,
         )
     }
 

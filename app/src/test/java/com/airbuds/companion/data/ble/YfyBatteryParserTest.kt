@@ -75,6 +75,15 @@ class YfyBatteryParserTest {
     }
 
     @Test
+    fun `exposes the shared status flags unchanged`() {
+        val status = YfyBatteryParser.parse(
+            frame(RaceType.Indication, payload(right = 10, left = 20, case = 30, flags = 0x85)),
+        )
+
+        assertEquals(0x85, status?.flags)
+    }
+
+    @Test
     fun `reports an out-of-range percentage as unknown`() {
         val status = YfyBatteryParser.parse(
             frame(RaceType.Indication, payload(right = 101, left = 0, case = 0)),
@@ -88,12 +97,12 @@ class YfyBatteryParserTest {
     private fun frame(type: RaceType, payload: ByteArray): RaceFrame =
         RaceFrame(type, YfyBatteryParser.COMMAND_ID, payload)
 
-    private fun payload(right: Int, left: Int, case: Int): ByteArray = byteArrayOf(
+    private fun payload(right: Int, left: Int, case: Int, flags: Int = 0): ByteArray = byteArrayOf(
         YfyBatteryParser.BATTERY_SUBCOMMAND.toByte(),
         0,
         right.toByte(),
         left.toByte(),
         case.toByte(),
-        0,
+        flags.toByte(),
     )
 }

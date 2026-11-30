@@ -63,6 +63,28 @@ class YfyProtocolTest {
     }
 
     @Test
+    fun `reads the lid bit from the status flags`() {
+        assertEquals(
+            true,
+            YfyProtocol.lidOpenFromStatus(
+                byteArrayOf(0x0D.toByte(), 0x06, 0x64, 0x64, 0x4C.toByte(), 0x85.toByte()),
+            ),
+        )
+        assertEquals(
+            false,
+            YfyProtocol.lidOpenFromStatus(
+                byteArrayOf(0x0D.toByte(), 0x06, 0x64, 0x64, 0x4C.toByte(), 0x05),
+            ),
+        )
+        // Another event does not carry a lid state.
+        assertNull(
+            YfyProtocol.lidOpenFromStatus(
+                byteArrayOf(0x0D.toByte(), 0x00, 0x64, 0x64, 0x4C.toByte(), 0x85.toByte()),
+            ),
+        )
+    }
+
+    @Test
     fun `parses the anc status push`() {
         assertEquals(
             AncMode.NoiseCancelling,
