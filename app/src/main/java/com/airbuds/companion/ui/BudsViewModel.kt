@@ -70,6 +70,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
     private var userDisconnected = false
     private var lastAutoAttemptAt = 0L
     private var batteryPollJob: Job? = null
+    private var retryJob: Job? = null
 
     /** One-shot events asking the UI to show the accessory card. */
     private val _popupRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -298,9 +299,36 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
      * through the connect sheet every time.
      */
     fun onScreenVisible() {
+        startRetryLoop()
         val state = _uiState.value
         if (state.connected || state.busy || userDisconnected) return
         viewModelScope.launch { autoReconnect() }
+    }
+
+    /** Stops the background attempts; called when the screen leaves the foreground. */
+    fun onScreenHidden() {
+        retryJob?.cancel()
+        retryJob = null
+    }
+
+    /**
+     * Keeps trying to attach while the screen is visible.
+     *
+     * The earbuds sleep whenever they feel like it and wake on their own (case
+     * opened, audio resumed), so a single attempt at start-up is not enough:
+     * the app must notice the link coming back without the user retrying.
+     */
+    private fun startRetryLoop() {
+        if (retryJob?.isActive == true) return
+        retryJob = viewModelScope.launch {
+            while (true) {
+                delay(RETRY_INTERVAL_MS)
+                val state = _uiState.value
+                if (state.connected || state.busy || userDisconnected) continue
+                if (System.currentTimeMillis() - lastAutoAttemptAt < RETRY_INTERVAL_MS) continue
+                autoReconnect()
+            }
+        }
     }
 
     private suspend fun autoReconnect() {
@@ -332,6 +360,8 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
         stopScan()
         batteryPollJob?.cancel()
         batteryPollJob = null
+        retryJob?.cancel()
+        retryJob = null
         userDisconnected = true
         connectJob?.cancel()
         connectJob = null
@@ -401,6 +431,33 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(eqIndex = before, error = error.toBudsError()) }
             }
         }
+    }
+
+    /**
+     * The phone connected the earbuds (case opened, or the OS reconnected).
+     *
+     * Opening the control channel is the app's job, so react to the system
+     * event instead of waiting for a poll to notice.
+     */
+    fun onDeviceConnected(address: String) {
+        if (userDisconnected) return
+        if (address != memory.lastAddress) return
+        if (_uiState.value.connected || _uiState.value.busy) return
+        Log.i(TAG, "System link up, attaching to $address")
+        gatt.remoteDevice(address)?.let { connect(it) }
+    }
+
+    /** The phone dropped the earbuds; drop the control channel with them. */
+    fun onDeviceDisconnected(address: String) {
+        if (address != memory.lastAddress) return
+        if (!_uiState.value.connected && !_uiState.value.busy) return
+        Log.i(TAG, "System link down for $address")
+        batteryPollJob?.cancel()
+        batteryPollJob = null
+        gatt.close()
+        spp.close()
+        repository.detach()
+        lidOpen = false
     }
 
     /** Forgets the remembered earbuds and drops the current link. */
@@ -569,6 +626,9 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
 
         /** Do not retry an automatic reconnect more often than this. */
         private const val AUTO_RECONNECT_COOLDOWN_MS = 15_000L
+
+        /** How often an unattached screen retries the control link. */
+        private const val RETRY_INTERVAL_MS = 10_000L
 
         /** How often the levels are polled while connected. */
         private const val BATTERY_POLL_INTERVAL_MS = 5_000L

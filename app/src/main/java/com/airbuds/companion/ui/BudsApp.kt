@@ -12,7 +12,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import android.bluetooth.BluetoothDevice
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -41,6 +47,9 @@ fun BudsApp() {
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         budsViewModel.onScreenVisible()
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        budsViewModel.onScreenHidden()
+    }
 
     var popupVisible by rememberSaveable { mutableStateOf(false) }
     var autoShown by rememberSaveable { mutableStateOf(false) }
@@ -59,6 +68,35 @@ fun BudsApp() {
     val context = LocalContext.current
     val debuggable = remember(context) {
         (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    }
+
+    val bluetoothReceiver = remember {
+        object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context, intent: Intent) {
+                val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+                    ?: return
+                when (intent.action) {
+                    BluetoothDevice.ACTION_ACL_CONNECTED ->
+                        budsViewModel.onDeviceConnected(device.address)
+                    BluetoothDevice.ACTION_ACL_DISCONNECTED ->
+                        budsViewModel.onDeviceDisconnected(device.address)
+                }
+            }
+        }
+    }
+
+    DisposableEffect(context) {
+        val filter = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+            addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+        }
+        ContextCompat.registerReceiver(
+            context,
+            bluetoothReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        onDispose { runCatching { context.unregisterReceiver(bluetoothReceiver) } }
     }
 
     val onboardingPreferences = remember(context) { OnboardingPreferences(context) }
@@ -81,6 +119,14 @@ fun BudsApp() {
             },
         )
         return
+    }
+
+    // Follow the system link: disconnect closes the card, reconnection shows it.
+    LaunchedEffect(state.connected) {
+        if (!state.connected) {
+            popupVisible = false
+            autoShown = false
+        }
     }
 
     // Opening the case is the moment the card is expected, every time.
