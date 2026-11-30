@@ -1,10 +1,13 @@
 # Sonabud
 
+<img src="docs/screenshots/logo.svg" width="96" align="right" alt="Sonabud mark" />
+
 > **Language:** English. The app UI is also available in French.
 
-Android companion app built with **Jetpack Compose / Material 3** for Airoha/Flycc
-earbuds. The home screen and the **AirPods-inspired connection popup** are fed
-by the live BLE session: connection state, left/right/case battery and ANC.
+Android companion app built with **Jetpack Compose** for Airoha/Flycc earbuds,
+with a warm editorial UI: bone and charcoal canvases, an amber accent,
+Instrument Sans with serif accents, and battery and controls that carry the
+live BLE session.
 
 The RACE protocol core (frame model, codec, stream parser and serialized command
 queue), the GATT transport, the initialization sequence and the battery/ANC
@@ -13,24 +16,23 @@ permissions, scanning and connection; the debug-only diagnostics screen keeps
 the raw TX/RX log. The protocol is documented in [`PROTOCOL.md`](PROTOCOL.md),
 and the full roadmap is in [`plan.md`](plan.md).
 
-| Light mode | Dark mode |
+| Light | Dark |
 |---|---|
-| ![Light popup](docs/screenshots/popup-light.png) | ![Dark popup](docs/screenshots/popup-dark.png) |
 | ![Light home](docs/screenshots/home-light.png) | ![Dark home](docs/screenshots/home-dark.png) |
-| ![Light system overlay](docs/screenshots/overlay-light.png) | ![Dark system overlay](docs/screenshots/overlay-dark.png) |
 
-The last row is the **debug system overlay**: the same card rendered by
-`BudsOverlayService`, above a third-party app (light) and above the launcher
-(dark), outside the app.
+Captured on a Pixel 7 emulator (API 35, 1080×2400) with the earbuds
+disconnected; the connected state fills the battery numerals and the noise
+control.
 
 ## Features
 
-- Bottom-anchored floating popup, 32 dp corners, shadow and subtle border.
-- Spring entry from the bottom with a fading scrim.
+- Warm, light-first design: bone canvas, cream surfaces, espresso ink and an amber accent split into a fill role and an accessible text role.
+- Instrument Sans for the UI and Instrument Serif italic for the hero device name; large tabular battery figures.
+- Adaptive `s.` app icon with a monochrome layer for Android 13+ themed icons.
+- Bottom-anchored floating popup with spring entry and a fading scrim.
 - Background blur via `Modifier.blur` on Android 12+; scrim-only fallback on API 26–30.
-- iOS-like battery glyphs with animated fill, green/amber/red depending on level.
+- Battery as large tabular numerals on the home screen and animated glyphs in the popup; amber fill, red only for critical levels.
 - Segmented ANC control (Noise Cancelling / Transparency / Off), shared with the home screen.
-- Material 3 light/dark theme, edge-to-edge, custom typography and shapes.
 - Popup shown automatically when the earbuds become ready; reopened from the hero card or the button.
 - Dismissed with the close button, the system back gesture or a tap outside.
 - Production connect sheet: Bluetooth rationale, permissions, paired-device list, scan and device picker.
@@ -40,8 +42,10 @@ The last row is the **debug system overlay**: the same card rendered by
   per-app language support.
 - Debug-only BLE diagnostics: runtime permissions, filtered scan, connection,
   initialization result and raw TX/RX RACE log.
-- Debug system overlay: the popup card in a `TYPE_APPLICATION_OVERLAY` window
-  hosted by a `connectedDevice` foreground service (mocked data).
+- System overlay: the live session card in a `TYPE_APPLICATION_OVERLAY` window
+  hosted by a `connectedDevice` foreground service. It appears when the app is
+  not in front and the earbuds connect or the case opens, auto-hides, and its
+  listening-mode buttons drive the session.
 - In-app updates: checks GitHub Releases at launch, asks before downloading,
   shows progress and opens the system installer — the browser is never used.
 
@@ -145,22 +149,25 @@ app/src/main/java/com/airbuds/companion/
 ├── model/
 │   └── AncMode.kt               # Noise Cancelling / Transparency / Off
 ├── overlay/
-│   ├── BudsOverlayService.kt    # debug FGS + WindowManager overlay
+│   ├── BudsOverlayService.kt    # FGS + live WindowManager overlay
+│   ├── BudsStateHolder.kt       # state and commands between controller and service
 │   ├── OverlayLifecycleOwner.kt # lifecycle owner for the ComposeView
 │   └── OverlayPermission.kt     # SYSTEM_ALERT_WINDOW check and settings intent
+├── session/
+│   └── BudsController.kt        # process-wide session, link broadcasts, auto-attach
 └── ui/
     ├── AncModeLabels.kt         # localized ANC label mapping
     ├── BudsApp.kt               # session, auto-show, blur, BackHandler
     ├── BudsErrorText.kt         # error model → localized message
     ├── BudsUiState.kt           # connection, scan, battery, ANC UI state
-    ├── BudsViewModel.kt         # transport + repository + scan/connect/ANC
+    ├── BudsViewModel.kt         # thin adapter to the process-wide controller
     ├── ConnectSheet.kt          # permissions, paired devices, scan and picker
     ├── DiagnosticsScreen.kt     # debug-only BLE diagnostics UI
     ├── DiagnosticsViewModel.kt  # permissions, scan, connect, init, logs
     ├── HomeScreen.kt            # header, hero card, controls, battery
     ├── BudsPopup.kt             # bottom popup + scrim + animations
     ├── OnboardingScreen.kt      # welcome, permission rationale, ready
-    ├── OverlayPopupContent.kt   # debug mock card rendered in the overlay
+    ├── OverlayPopupContent.kt   # compact card rendered in the system overlay
     ├── UpdateDialog.kt          # update prompt, progress, install dialog
     ├── UpdateViewModel.kt       # check, confirm, download, install state
     ├── components/
@@ -170,6 +177,7 @@ app/src/main/java/com/airbuds/companion/
     └── theme/                   # Color, Type, Theme
 
 app/src/main/res/
+├── font/                        # Instrument Sans (4 weights) + Instrument Serif italic
 ├── values/strings.xml           # English (default)
 ├── values-fr/strings.xml        # French
 └── xml/locales_config.xml       # per-app language (Android 13+)
@@ -192,7 +200,7 @@ app/src/test/java/com/airbuds/companion/data/
     └── AppVersionTest.kt        # numeric version parsing/comparison
 ```
 
-## Manual checks (AVD API 30, 1080×2340)
+## Manual checks (earlier AVD API 30, 1080×2340)
 
 - [x] Popup anchored at the bottom, above the navigation bar, entering from the bottom.
 - [x] Popup shown automatically at launch, then dismissible with the close button,
@@ -219,30 +227,28 @@ System overlay (debug):
 
 ## Next steps
 
-1. Validate the GATT and initialization path on a real AB1565 through the debug
-   diagnostics screen.
-2. Bind the UI to real commands: battery `0x0CD6`, ANC `0x0E06` + state `0x0901`,
-   TWS relay `0x0D01`.
-3. Add reconnection, last-device memory and settings.
-4. Turn the diagnostics screen into the production permission and device-picker
-   flow.
+1. Finish the UI refresh: popup sheet, settings and onboarding; preview the
+   connected home state; polish dark mode.
+2. Validate the refreshed screens against the real AB1571AM pair.
+3. Study the FOTA package container on a sacrificial pair before attempting a
+   flash.
+4. Cut a `v0.5` tag once the UI lands. R8, signing and the notification
+   permission are already in place.
 
 See [`plan.md`](plan.md) for the complete milestone breakdown.
 
 ## Notes
 
-- The product popup is **in-app**. The system-wide behaviour is a **debug spike**
-  (`BudsOverlayService`: `TYPE_APPLICATION_OVERLAY` window plus a
-  `connectedDevice` foreground service, mocked data). It renders above the
-  launcher and third-party apps, but Android hides non-system overlays on
+- The product popup is **in-app**. The system-wide card is the same content in a
+  `TYPE_APPLICATION_OVERLAY` window hosted by a `connectedDevice` foreground
+  service, showing the live session. Android hides non-system overlays on
   sensitive screens that call `Window.setHideOverlayWindows(true)` — Settings
-  and some permission dialogs, for example — so the popup is not guaranteed
+  and some permission dialogs, for example — so the card is not guaranteed
   everywhere.
 - In **debug builds**, “Diagnostics (debug)” on the home screen requests the
   BLE permissions, scans (with or without the Airoha service filter), connects,
   runs the initialization and shows the raw RACE log. The release build uses the
   production connect sheet instead.
-- Product screenshots were captured on the `flycc` AVD (API 30, 1080×2340) before
-  the session wiring; the system-overlay screenshots on an API 35 emulator
-  (1080×2400).
+- UI screenshots were captured on the `jellyfin` AVD (Pixel 7, API 35,
+  1080×2400). The phone is left free for hardware validation.
 - English is the primary project language; the app UI also ships a French localization.
