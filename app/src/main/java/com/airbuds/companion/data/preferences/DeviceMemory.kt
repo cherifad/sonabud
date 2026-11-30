@@ -32,6 +32,31 @@ class DeviceMemory(context: Context) {
 
     fun isUnsupported(address: String): Boolean = address in unsupported()
 
+    /** Last known battery for [address], or null when absent or stale. */
+    fun cachedBattery(address: String): Triple<Int?, Int?, Int?>? {
+        val savedAt = preferences.getLong(batteryKey(address, "at"), 0L)
+        if (savedAt == 0L) return null
+        if (System.currentTimeMillis() - savedAt > CACHED_BATTERY_TTL_MS) return null
+        return Triple(
+            preferences.getInt(batteryKey(address, "left"), -1).takeIf { it >= 0 },
+            preferences.getInt(batteryKey(address, "right"), -1).takeIf { it >= 0 },
+            preferences.getInt(batteryKey(address, "case"), -1).takeIf { it >= 0 },
+        )
+    }
+
+    /** Stores the last battery so the card is populated before the first push. */
+    fun saveBattery(address: String, left: Int?, right: Int?, case: Int?) {
+        if (left == null && right == null && case == null) return
+        preferences.edit()
+            .putInt(batteryKey(address, "left"), left ?: -1)
+            .putInt(batteryKey(address, "right"), right ?: -1)
+            .putInt(batteryKey(address, "case"), case ?: -1)
+            .putLong(batteryKey(address, "at"), System.currentTimeMillis())
+            .apply()
+    }
+
+    private fun batteryKey(address: String, field: String) = "battery_${address}_$field"
+
     fun unsupported(): Set<String> =
         preferences.getStringSet(KEY_UNSUPPORTED, emptySet()).orEmpty().toSet()
 
@@ -40,5 +65,8 @@ class DeviceMemory(context: Context) {
         private const val KEY_LAST_ADDRESS = "last_device_address"
         private const val KEY_LAST_NAME = "last_device_name"
         private const val KEY_UNSUPPORTED = "unsupported_devices"
+
+        /** Older values are ignored: a level from yesterday is misleading. */
+        private const val CACHED_BATTERY_TTL_MS = 12 * 60 * 60 * 1000L
     }
 }

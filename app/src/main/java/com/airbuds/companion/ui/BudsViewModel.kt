@@ -75,6 +75,19 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
                     Log.i(TAG, "Ready: $connection")
                     startBatteryLoading()
                     memory.markSupported(connection.address, _uiState.value.deviceName)
+                    if (!_uiState.value.battery.isKnown) {
+                        memory.cachedBattery(connection.address)?.let { (left, right, case) ->
+                            _uiState.update { state ->
+                                state.copy(
+                                    battery = state.battery.copy(
+                                        leftPercent = left ?: state.battery.leftPercent,
+                                        rightPercent = right ?: state.battery.rightPercent,
+                                        casePercent = case ?: state.battery.casePercent,
+                                    ),
+                                )
+                            }
+                        }
+                    }
                     readAnc()
                     loadSettings()
                     if (!_uiState.value.battery.isKnown) {
@@ -455,14 +468,20 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
         }
         val status = YfyBatteryParser.parse(frame) ?: return
         _uiState.update { current ->
-            current.copy(
-                batteryLoading = false,
-                battery = BudsBattery(
-                    leftPercent = status.left.percent ?: current.battery.leftPercent,
-                    rightPercent = status.right.percent ?: current.battery.rightPercent,
-                    casePercent = status.case.percent ?: current.battery.casePercent,
-                ),
+            val updated = current.battery.copy(
+                leftPercent = status.left.percent ?: current.battery.leftPercent,
+                rightPercent = status.right.percent ?: current.battery.rightPercent,
+                casePercent = status.case.percent ?: current.battery.casePercent,
             )
+            (current.connection as? BudsConnection.Ready)?.let { ready ->
+                memory.saveBattery(
+                    ready.address,
+                    updated.leftPercent,
+                    updated.rightPercent,
+                    updated.casePercent,
+                )
+            }
+            current.copy(batteryLoading = false, battery = updated)
         }
     }
 
