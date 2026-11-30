@@ -2,7 +2,10 @@ package com.airbuds.companion.session
 
 import android.annotation.SuppressLint
 import android.app.Application
+import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothHeadset
+import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -15,6 +18,7 @@ import com.airbuds.companion.overlay.BudsStateHolder
 import com.airbuds.companion.overlay.OverlayPermission
 import com.airbuds.companion.data.ble.BlePermissions
 import com.airbuds.companion.data.ble.BudsSession
+import com.airbuds.companion.data.ble.GattState
 import com.airbuds.companion.data.ble.GattTransport
 import com.airbuds.companion.data.ble.RaceCommandQueue
 import com.airbuds.companion.data.ble.RaceFrame
@@ -34,6 +38,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -416,12 +421,10 @@ class BudsController private constructor(private val app: Application) {
 
         // The phone only reports a live link while the earbuds are awake. An
         // absent device must stay quiet instead of flashing "Connecting…".
+        // The A2DP/HFP proxies only return audio devices; filtering again on
+        // BluetoothClass dropped them when the class was not cached (null).
         val connected = gatt.connectedAudioDevices()
-            .filter {
-                it.bluetoothClass?.majorDeviceClass ==
-                    android.bluetooth.BluetoothClass.Device.Major.AUDIO_VIDEO
-            }
-        Log.d(TAG, "Connected audio candidates: " +
+        Log.v(TAG, "Connected audio candidates: " +
             connected.joinToString { "${it.address}/${it.bluetoothClass?.majorDeviceClass}" })
         if (connected.isEmpty()) {
             Log.d(TAG, "No connected audio device, waiting for the system")
@@ -462,15 +465,31 @@ class BudsController private constructor(private val app: Application) {
                 when (intent.action) {
                     BluetoothDevice.ACTION_ACL_CONNECTED -> onDeviceConnected(device.address)
                     BluetoothDevice.ACTION_ACL_DISCONNECTED -> onDeviceDisconnected(device.address)
+                    // ACL broadcasts are not reliably delivered for automatic
+                    // reconnects on every OEM; the audio profile transitions are.
+                    BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED,
+                    BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED,
+                    -> {
+                        val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
+                        if (state == BluetoothProfile.STATE_CONNECTED) {
+                            onDeviceConnected(device.address)
+                        }
+                    }
                 }
             }
         }
         val filter = IntentFilter().apply {
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
             addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+            addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
         }
         runCatching {
-            ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            // EXPORTED is required: ACL and audio-profile broadcasts are sent by
+            // the Bluetooth stack process, not the system UID, so a NOT_EXPORTED
+            // receiver never sees them. The actions are protected system
+            // broadcasts, so no other app can spoof them.
+            ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         }.onFailure { Log.w(TAG, "Cannot watch the system Bluetooth link", it) }
     }
 
@@ -775,10 +794,10 @@ class BudsController private constructor(private val app: Application) {
         private const val TAG = "BudsController"
 
         /** Do not retry an automatic reconnect more often than this. */
-        private const val AUTO_RECONNECT_COOLDOWN_MS = 15_000L
+        private const val AUTO_RECONNECT_COOLDOWN_MS = 2_000L
 
         /** How often an unattached screen retries the control link. */
-        private const val RETRY_INTERVAL_MS = 10_000L
+        private const val RETRY_INTERVAL_MS = 4_000L
 
         /** How often the levels are polled while connected. */
         private const val BATTERY_POLL_INTERVAL_MS = 5_000L
