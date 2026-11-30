@@ -86,7 +86,14 @@ class GattTransport(
     fun bondedDevices(): List<ScannedDevice> {
         val adapter = adapter()
         if (!adapter.isEnabled) return emptyList()
-        return adapter.bondedDevices.orEmpty()
+        // The caller can reach this before BLUETOOTH_CONNECT is granted (the
+        // connect sheet reads the lists to pre-fill its state), so a missing
+        // permission must yield an empty list instead of killing the UI thread.
+        val bonded = runCatching { adapter.bondedDevices.orEmpty() }.getOrElse {
+            Log.w(TAG, "Bonded device listing needs BLUETOOTH_CONNECT", it)
+            return emptyList()
+        }
+        return bonded
             .filter {
                 it.bluetoothClass?.majorDeviceClass ==
                     android.bluetooth.BluetoothClass.Device.Major.AUDIO_VIDEO
