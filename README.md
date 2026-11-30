@@ -4,6 +4,9 @@
 
 > **Language:** English. The app UI is also available in French.
 
+[![Latest release](https://img.shields.io/github/v/release/cherifad/sonabud?style=flat-square&label=release)](https://github.com/cherifad/sonabud/releases/latest)
+[![Android CI](https://github.com/cherifad/sonabud/actions/workflows/android.yml/badge.svg)](https://github.com/cherifad/sonabud/actions/workflows/android.yml)
+
 Android companion app built with **Jetpack Compose** for Airoha/Flycc earbuds,
 with a warm editorial UI: bone and charcoal canvases, an amber accent,
 Instrument Sans with serif accents, and battery and controls that carry the
@@ -23,6 +26,17 @@ and the full roadmap is in [`plan.md`](plan.md).
 Captured on a Pixel 7 emulator (API 35, 1080×2400) with the earbuds
 disconnected; the connected state fills the battery numerals and the noise
 control.
+
+## Download
+
+Get `app-release.apk` from the
+[latest release](https://github.com/cherifad/sonabud/releases/latest).
+
+- Android 8.0+ (`minSdk 26`).
+- Allow installs from this source once; the in-app updater uses the same
+  signature, so later releases install over this one.
+- The APK is minified with R8 and signed in CI. Its version comes from the tag:
+  `versionName = vX.Y.Z`, `versionCode = X * 10000 + Y * 100 + Z`.
 
 ## Features
 
