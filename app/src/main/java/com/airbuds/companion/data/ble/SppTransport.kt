@@ -130,7 +130,7 @@ class SppTransport(
         val SPP_UUID: UUID = UUID.fromString("00000000-0000-0000-0099-AABBCCDDEEFF")
 
         const val DEFAULT_MTU = 990
-        const val DEFAULT_CONNECT_TIMEOUT_MS = 15_000L
+        const val DEFAULT_CONNECT_TIMEOUT_MS = 8_000L
         private const val READ_BUFFER = 4096
         private const val TAG = "SppTransport"
     }

@@ -295,11 +295,18 @@ class GattTransport(
         }
     }
 
-    /** status 133 and timeouts are often transient; a second transport may help. */
+    /**
+     * Only transient failures deserve a second attempt.
+     *
+     * A timeout means the device is not answering (asleep, in the case, or
+     * reachable only over SPP), so retrying with another transport only doubles
+     * the wait the user sees. Status 133 and a null GATT callback are the
+     * transient cases worth one retry.
+     */
     private fun shouldRetry(error: Exception): Boolean {
+        if (error.cause is kotlinx.coroutines.TimeoutCancellationException) return false
         val message = error.message.orEmpty()
         return message.contains("133") ||
-            message.contains("timed out", ignoreCase = true) ||
             message.contains("returned null", ignoreCase = true)
     }
 
@@ -582,7 +589,7 @@ class GattTransport(
 
     companion object {
         const val DEFAULT_SCAN_TIMEOUT_MS = 10_000L
-        const val DEFAULT_CONNECT_TIMEOUT_MS = 15_000L
+        const val DEFAULT_CONNECT_TIMEOUT_MS = 8_000L
         const val WRITE_TIMEOUT_MS = 5_000L
         const val MIN_WRITE_SIZE = 20
 
