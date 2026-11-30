@@ -300,11 +300,12 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
         if (now - lastAutoAttemptAt < AUTO_RECONNECT_COOLDOWN_MS) return
         lastAutoAttemptAt = now
 
-        val remembered = memory.lastAddress
+        // Only the device the user actually chose: a fallback to "whatever is
+        // connected" would undo a deliberate "forget".
+        val remembered = memory.lastAddress ?: return
         val connected = gatt.connectedDevices().map { it.device }
         val target = connected.firstOrNull { it.address == remembered }
-            ?: connected.firstOrNull()
-            ?: remembered?.let { gatt.remoteDevice(it) }
+            ?: gatt.remoteDevice(remembered)
             ?: return
         Log.i(TAG, "Auto-reconnect to ${target.address}")
         connect(target)
