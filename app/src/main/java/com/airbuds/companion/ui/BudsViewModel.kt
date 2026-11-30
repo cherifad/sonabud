@@ -196,25 +196,50 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
             }
             var gattUnsupported = false
 
+            /**
+             * Bonded classic earbuds answer on SPP immediately while their GATT
+             * link takes the full connect timeout (and often never completes
+             * because FlyCC firmware only exposes the control channel on
+             * RFCOMM). Try SPP first for them, GATT for everything else.
+             */
+            val preferSpp = device.bondState == BluetoothDevice.BOND_BONDED &&
+                device.type != BluetoothDevice.DEVICE_TYPE_LE &&
+                sppDevice != null
+
             try {
-                active.delegate = gatt
-                try {
-                    gatt.connect(device)
-                    Log.i(TAG, "Connected via GATT to ${device.address}")
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (gattError: Exception) {
-                    gattUnsupported =
-                        gattError.toBudsError() is BudsError.UnsupportedDevice
-                    if (sppDevice == null) throw gattError
-                    Log.i(
-                        TAG,
-                        "GATT failed, falling back to SPP on ${sppDevice.address}",
-                        gattError,
-                    )
-                    active.delegate = spp
-                    spp.connect(sppDevice)
-                    Log.i(TAG, "Connected via SPP to ${sppDevice.address}")
+                if (preferSpp) {
+                    try {
+                        active.delegate = spp
+                        spp.connect(sppDevice!!)
+                        Log.i(TAG, "Connected via SPP to ${sppDevice.address}")
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (sppError: Exception) {
+                        Log.i(TAG, "SPP failed, falling back to GATT on ${device.address}", sppError)
+                        active.delegate = gatt
+                        gatt.connect(device)
+                        Log.i(TAG, "Connected via GATT to ${device.address}")
+                    }
+                } else {
+                    active.delegate = gatt
+                    try {
+                        gatt.connect(device)
+                        Log.i(TAG, "Connected via GATT to ${device.address}")
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (gattError: Exception) {
+                        gattUnsupported =
+                            gattError.toBudsError() is BudsError.UnsupportedDevice
+                        if (sppDevice == null) throw gattError
+                        Log.i(
+                            TAG,
+                            "GATT failed, falling back to SPP on ${sppDevice.address}",
+                            gattError,
+                        )
+                        active.delegate = spp
+                        spp.connect(sppDevice)
+                        Log.i(TAG, "Connected via SPP to ${sppDevice.address}")
+                    }
                 }
                 repository.attach(device.address)
             } catch (cancelled: CancellationException) {
