@@ -473,7 +473,15 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
                     Log.w(TAG, "Control link lost, reconnecting")
                     repository.detach()
                     _uiState.update { it.copy(error = BudsError.Timeout) }
-                    onScreenVisible()
+                    // The buds drop the channel on lid/case changes; reconnect
+                    // right away instead of waiting for the state to settle or
+                    // for the cooldown. connect() is idempotent (it cancels the
+                    // previous attempt).
+                    if (!userDisconnected) {
+                        memory.lastAddress
+                            ?.let { address -> gatt.remoteDevice(address) }
+                            ?.let { device -> connect(device) }
+                    }
                     break
                 }
                 runCatching { repository.refreshBattery() }
