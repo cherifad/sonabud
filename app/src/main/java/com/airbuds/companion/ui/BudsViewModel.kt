@@ -14,6 +14,7 @@ import com.airbuds.companion.data.ble.RaceFrame
 import com.airbuds.companion.data.ble.ScannedDevice
 import com.airbuds.companion.data.ble.SppTransport
 import com.airbuds.companion.data.ble.YfyBatteryParser
+import com.airbuds.companion.data.ble.YfyProtocol
 import com.airbuds.companion.data.preferences.DeviceMemory
 import com.airbuds.companion.data.repository.BudsRepository
 import com.airbuds.companion.data.repository.toBudsError
@@ -279,6 +280,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setAnc(mode: AncMode) {
+        Log.d(TAG, "setAnc($mode)")
         val previous = _uiState.value.anc
         _uiState.update { it.copy(anc = mode, error = null) }
         viewModelScope.launch {
@@ -288,6 +290,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                Log.w(TAG, "setAnc($mode) failed", error)
                 _uiState.update { it.copy(anc = previous, error = error.toBudsError()) }
             }
         }
@@ -317,6 +320,10 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun onIndication(frame: RaceFrame) {
+        // 0x2100/0x0D event 8 carries mode changes made with the earbud button.
+        YfyProtocol.ancModeFromStatus(frame.payload)?.let { mode ->
+            _uiState.update { it.copy(anc = mode, ancAvailable = true) }
+        }
         val status = YfyBatteryParser.parse(frame) ?: return
         _uiState.update { current ->
             current.copy(
