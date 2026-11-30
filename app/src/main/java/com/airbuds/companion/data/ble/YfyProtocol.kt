@@ -165,6 +165,13 @@ object YfyProtocol {
     fun isStatusPayload(payload: ByteArray): Boolean =
         payload.isNotEmpty() && payload[0].toInt() and 0xFF == SUB_STATUS
 
+    /** Game-mode flag carried by a `0x0D` `EVENT_GAME_MODE` push, if any. */
+    fun gameModeFromStatus(payload: ByteArray): Boolean? {
+        if (!isStatusPayload(payload) || payload.size < 3) return null
+        if (payload[1].toInt() and 0xFF != EVENT_GAME_MODE) return null
+        return (payload[2].toInt() and 0xFF) == 1
+    }
+
     /** ANC mode carried by a `0x0D` `EVENT_ANC_MODE` push, if any. */
     fun ancModeFromStatus(payload: ByteArray): AncMode? {
         if (!isStatusPayload(payload) || payload.size < 3) return null
