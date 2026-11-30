@@ -74,7 +74,18 @@ class RaceCommandQueue(
     /** Feeds one decoded frame coming from the transport. */
     fun onFrame(frame: RaceFrame) {
         when (frame.type) {
-            RaceType.Response -> pending[frame.commandId]?.complete(frame)
+            RaceType.Response -> {
+                // YFY firmware pushes its status stream as unsolicited
+                // responses (`0x2100/0x0D`), so a response is only an answer
+                // when it matches a pending request and is not a status push.
+                val pendingRequest = pending[frame.commandId]
+                if (pendingRequest != null && !YfyProtocol.isStatusPayload(frame.payload)) {
+                    pendingRequest.complete(frame)
+                } else {
+                    onIndication(frame)
+                }
+            }
+
             RaceType.Indication -> onIndication(frame)
             RaceType.Request, RaceType.CommandNoResponse -> Unit
         }
