@@ -15,6 +15,10 @@ object RaceIds {
     /** MMI status read; module 5 carries the ANC filter and gain. */
     const val MMI_GET_STATUS = 0x0901
 
+    /** Host-audio enum used for the EQ preset: set one index, read it back. */
+    const val EQ_SET_INDEX = 0x0900
+    const val EQ_GET_INDEX = 0x0901
+
     /** Relay a frame to a TWS destination (peer or client). */
     const val RELAY_PASS_TO_DST = 0x0D01
 

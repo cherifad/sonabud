@@ -25,6 +25,7 @@ class BudsSession(private val executor: RaceCommandExecutor) {
     private val batteryReader = RaceBatteryReader(executor)
     private val ancController = RaceAncController(executor)
     private val yfyAncController = YfyAncController(executor)
+    private val yfySettingsController = YfySettingsController(executor)
 
     /**
      * Which ANC dialect the connected firmware speaks. Null until the first
@@ -173,6 +174,47 @@ class BudsSession(private val executor: RaceCommandExecutor) {
             Log.w(TAG, "ANC state read failed", error)
             null
         }
+    }
+
+    /** Reads the vendor settings snapshot; null when the firmware has none. */
+    suspend fun readSettings(): YfySettingsSnapshot? =
+        try {
+            yfySettingsController.read()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Settings read failed", error)
+            null
+        }
+
+    suspend fun setGameMode(enabled: Boolean) {
+        preferYfyAnc = true
+        yfySettingsController.setGameMode(enabled)
+    }
+
+    suspend fun setWindNoiseReduction(enabled: Boolean) {
+        preferYfyAnc = true
+        yfySettingsController.setWindNoiseReduction(enabled)
+    }
+
+    suspend fun setInEarDetection(enabled: Boolean) {
+        preferYfyAnc = true
+        yfySettingsController.setInEarDetection(enabled)
+    }
+
+    /** Current EQ preset position, or null when the firmware does not answer. */
+    suspend fun readEqIndex(): Int? =
+        try {
+            yfySettingsController.readEqIndex()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "EQ index read failed", error)
+            null
+        }
+
+    suspend fun setEqIndex(index: Int) {
+        yfySettingsController.setEqIndex(index)
     }
 
     /** Applies a listening mode; throws when the firmware rejects it. */
