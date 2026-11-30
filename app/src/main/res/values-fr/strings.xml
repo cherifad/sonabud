@@ -152,4 +152,5 @@
     <string name="eq_preset_name">Préréglage %1$d</string>
     <string name="dialog_cancel">Annuler</string>
     <string name="battery_loading">…</string>
+    <string name="battery_reading">Lecture de la batterie des écouteurs…</string>
 </resources>

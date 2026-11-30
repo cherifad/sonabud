@@ -152,4 +152,5 @@
     <string name="eq_preset_name">Preset %1$d</string>
     <string name="dialog_cancel">Cancel</string>
     <string name="battery_loading">…</string>
+    <string name="battery_reading">Reading battery from the earbuds…</string>
 </resources>

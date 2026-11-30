@@ -39,6 +39,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -296,13 +297,14 @@ private fun BatteryColumn(
         Spacer(Modifier.height(8.dp))
         BatteryPill(level = level)
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = when {
-                loading -> stringResource(R.string.battery_loading)
-                level != null -> stringResource(R.string.battery_percent, level)
-                else -> stringResource(R.string.battery_unknown)
-            },
-            style = MaterialTheme.typography.titleMedium,
-        )
+        if (loading) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+        } else {
+            Text(
+                text = level?.let { stringResource(R.string.battery_percent, it) }
+                    ?: stringResource(R.string.battery_unknown),
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
     }
 }
