@@ -259,7 +259,9 @@ class BudsController private constructor(private val app: Application) {
                 error = null,
             )
         }
-        repository.markConnecting(device.address)
+        // An automatic attempt must not flash "Connecting…": the user did not
+        // ask for it, and a device that went away would show it every retry.
+        if (!silent) repository.markConnecting(device.address)
 
         connectJob = scope.launch {
             val sppDevice = if (device.bondState == BluetoothDevice.BOND_BONDED) {
@@ -659,14 +661,14 @@ class BudsController private constructor(private val app: Application) {
                 // of leaving a stale "Connected" badge with frozen levels.
                 val alive = runCatching { session.isLinkAlive() }.getOrDefault(false)
                 if (!alive) {
-                    Log.w(TAG, "Control link lost, reconnecting")
+                    Log.w(TAG, "Control link lost")
                     repository.detach()
                     _uiState.update { it.copy(error = BudsError.Timeout) }
-                    if (!userDisconnected) {
-                        memory.lastAddress
-                            ?.let { address -> gatt.remoteDevice(address) }
-                            ?.let { device -> connect(device, silent = true) }
-                    }
+                    // Do not reconnect from here: closing the case or letting
+                    // the buds sleep would otherwise hammer them and keep the
+                    // badge on "Connecting…". The ACL broadcast attaches as soon
+                    // as the phone sees them again, and the retry loop covers a
+                    // link the system still considers alive.
                     break
                 }
                 runCatching { repository.refreshBattery() }
