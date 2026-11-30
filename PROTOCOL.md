@@ -1074,9 +1074,42 @@ pending request must be treated as unsolicited status.
 - verified by removing a bud and closing the lid: `64→E4` on the bud byte, bit 7
   of `earStatus` follows the lid.
 
-### 11.4 What this changed in Sonabud
+### 11.4 Battery
+
+The firmware answers `0x0CD6` per audio channel (`0` and `1`), but in **two
+frames**: a one-byte acknowledgement and then `status, channel, level`.
+
+```
+TX 05 5A 03 00 D6 0C 00
+RX 00                       ← acknowledgement, not the answer
+RX 00 00 45                 ← status 0, channel 0, level 0x45 = 69 %
+```
+
+A request must therefore wait for the payload long enough to parse; taking the
+acknowledgement makes every read fail. Polling every 5 s also keeps the session
+warm, because the buds stop answering once they idle.
+
+### 11.5 Verified set-values
+
+Writing each of these returns `0F <id> 01 00 00` and survives the settings
+re-read, confirmed on hardware:
+
+| Feature | Setting id | Values |
+|---|---|---|
+| ANC filter | 8 | `1` traffic, `2` Original, `3` meditation |
+| ANC mode | 9 | `1` Off, `2` Noise Cancelling, `3` Transparency, `4` Adaptive |
+| Game mode | 11 | `0` / `1` |
+| Wind noise reduction | 16 | `0` / `1` |
+| In-ear detection | 1 | `0` / `1` |
+| Head tracking | 20 | `1` Off, `2` Tracked, `3` Fixed |
+| Conversation awareness | 33 | `0` / `1` |
+| EQ preset | — | `0x0900 00 00 <n>`, read back with `0x0901 00 00` |
+
+### 11.6 What this changed in Sonabud
 
 `YfyProtocol` + `YfyAncController` implement the vendor path (tried first, with
 the Airoha MMI opcode as fallback); `RaceCommandQueue` forwards unsolicited
-`0x5B` status frames; `BudsSession` runs the handshake on `AB157*` chips and
-stops polling `0x0CD6` there; `BudsViewModel` applies pushed ANC changes.
+`0x5B` status frames and lets a request ignore its acknowledgement;
+`BudsSession` runs the handshake on `AB157*` chips, reads the levels per channel
+and exposes a liveness check; `BudsViewModel` polls every 5 s, applies pushed
+ANC/game-mode changes and keeps the last levels cached.
