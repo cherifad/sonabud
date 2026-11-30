@@ -1016,3 +1016,67 @@ commands used in this document.
 and CVE analysis.*
 
 
+
+---
+
+## 11. Verified on hardware (AB1571AM / FlyCC 2.0.35)
+
+Captured and replayed against a real AB1571AM pair ("AirPods Pro" clone) on a
+Nothing Phone with full HCI snooping, then reproduced by Sonabud.
+
+### 11.1 Transport
+
+- Both Airoha UUIDs are advertised: SPP `00000000-0000-0000-0099-AABBCCDDEEFF`
+  and GATT service `5052494D-…`. FlyCC uses **SPP/RFCOMM**.
+- A GATT connect to these earbuds does not complete (15 s timeout, retried once),
+  while SPP connects in under a second. Sonabud therefore tries **SPP first for
+  bonded classic devices**, then GATT.
+- The control channel is exclusive: FlyCC must not hold it at the same time.
+
+### 11.2 Vendor settings channel `0x2100`
+
+This firmware does not implement `0x0E06`; ANC and the other product settings go
+through `0x2100`:
+
+| sub | request | answer |
+|---|---|---|
+| `0x09` | `09 44 <prj> 56 49 43 <prj>` | project/model bytes |
+| `0x0A` | `0A` | settings array at payload offset 1 |
+| `0x0D` | — (device push) | `0D <event> <state…>` |
+| `0x0F` | `0F <idx> 00 00 <valueLo> <valueHi>` | `0F <idx> 01 00 00` |
+
+Handshake order matters: `0x09`, then `0x0A`; the `0x0D` stream starts after the
+settings read.
+
+**Settings offsets are payload-relative.** FlyCC indexes the whole frame
+(`bArr[15]`), so subtract the 6-byte header:
+
+| field | frame index (FlyCC) | payload index |
+|---|---|---|
+| ANC filter | 14 | **8** (1 traffic, 2 Original, 3 meditation) |
+| ANC mode | 15 | **9** (1 Off, 2 ANC, 3 Transparency, 4 Adaptive) |
+| head tracking | 26 | **20** (1 Off, 2 Tracked, 3 Fixed) |
+| EMP mode | 27 | **21** |
+
+### 11.3 Status stream `0x2100/0x0D`
+
+The push arrives with frame type **`0x5B` (Response), not `0x5D`** — a queue that
+only forwards indications drops every battery update. Frames without a matching
+pending request must be treated as unsolicited status.
+
+```
+0D <event> <right> <left> <case> <earStatus>
+```
+
+- events: `00` state, `05` battery, `06` lid/case, `07` game mode, `08` ANC mode
+  (`payload[2]` = mode value, same 1–4 mapping).
+- battery byte: bit 7 = charging, bits 0–6 = percent.
+- verified by removing a bud and closing the lid: `64→E4` on the bud byte, bit 7
+  of `earStatus` follows the lid.
+
+### 11.4 What this changed in Sonabud
+
+`YfyProtocol` + `YfyAncController` implement the vendor path (tried first, with
+the Airoha MMI opcode as fallback); `RaceCommandQueue` forwards unsolicited
+`0x5B` status frames; `BudsSession` runs the handshake on `AB157*` chips and
+stops polling `0x0CD6` there; `BudsViewModel` applies pushed ANC changes.
