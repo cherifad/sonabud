@@ -246,6 +246,7 @@ class BudsController private constructor(private val app: Application) {
      * @param silent automatic attempt: a failure returns to "Not connected"
      * instead of surfacing an error the user did not ask for.
      */
+    @SuppressLint("MissingPermission")
     fun connect(device: BluetoothDevice, silent: Boolean) {
         stopScan()
         userDisconnected = false
@@ -403,6 +404,7 @@ class BudsController private constructor(private val app: Application) {
         }
     }
 
+    @SuppressLint("MissingPermission")
     private suspend fun autoReconnect() {
         val context = app
         if (!BlePermissions.hasConnectPermissions(context)) return
