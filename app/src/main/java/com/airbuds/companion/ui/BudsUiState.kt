@@ -1,6 +1,7 @@
 package com.airbuds.companion.ui
 
 import com.airbuds.companion.data.ble.ScannedDevice
+import com.airbuds.companion.data.ble.YfySettingsSnapshot
 import com.airbuds.companion.domain.model.BudsBattery
 import com.airbuds.companion.domain.model.BudsConnection
 import com.airbuds.companion.domain.model.BudsError
@@ -20,10 +21,15 @@ data class BudsUiState(
     val battery: BudsBattery = BudsBattery.Unknown,
     val anc: AncMode = AncMode.NoiseCancelling,
     val ancAvailable: Boolean = false,
+    val settings: YfySettingsSnapshot? = null,
+    val eqIndex: Int? = null,
     val error: BudsError? = null,
     val connectSheetVisible: Boolean = false,
 ) {
     val connected: Boolean get() = connection is BudsConnection.Ready
+    /** True when the connected firmware exposes the vendor settings array. */
+    val featuresAvailable: Boolean get() = connected && settings != null
+
     val busy: Boolean
         get() = connection is BudsConnection.Connecting ||
             connection is BudsConnection.Initializing

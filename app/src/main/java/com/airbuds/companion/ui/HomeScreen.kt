@@ -2,6 +2,7 @@ package com.airbuds.companion.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,16 +23,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +61,10 @@ fun HomeScreen(
     state: BudsUiState,
     onPrimaryAction: () -> Unit,
     onAncChange: (AncMode) -> Unit,
+    onGameModeChange: (Boolean) -> Unit = {},
+    onWindNoiseChange: (Boolean) -> Unit = {},
+    onInEarDetectionChange: (Boolean) -> Unit = {},
+    onEqPresetChange: (Int) -> Unit = {},
     onDisconnect: () -> Unit,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
@@ -89,6 +101,14 @@ fun HomeScreen(
         SectionTitle(stringResource(R.string.section_controls))
         Spacer(Modifier.height(12.dp))
         ControlsCard(state = state, onAncChange = onAncChange)
+        Spacer(Modifier.height(16.dp))
+        FeaturesCard(
+            state = state,
+            onGameModeChange = onGameModeChange,
+            onWindNoiseChange = onWindNoiseChange,
+            onInEarDetectionChange = onInEarDetectionChange,
+            onEqPresetChange = onEqPresetChange,
+        )
         Spacer(Modifier.height(28.dp))
         SectionTitle(stringResource(R.string.section_battery))
         Spacer(Modifier.height(12.dp))
@@ -285,6 +305,170 @@ private fun ControlsCard(state: BudsUiState, onAncChange: (AncMode) -> Unit) {
                 enabled = state.connected,
             )
         }
+    }
+}
+
+@Composable
+private fun FeaturesCard(
+    state: BudsUiState,
+    onGameModeChange: (Boolean) -> Unit,
+    onWindNoiseChange: (Boolean) -> Unit,
+    onInEarDetectionChange: (Boolean) -> Unit,
+    onEqPresetChange: (Int) -> Unit,
+) {
+    val settings = state.settings
+    val enabled = state.featuresAvailable
+    val presetCount = settings?.eqPresetCount
+    val eqIndex = state.eqIndex
+    var eqDialogVisible by remember { mutableStateOf(false) }
+
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+        ),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
+            Text(
+                text = stringResource(R.string.features_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(
+                    if (enabled) R.string.features_subtitle else R.string.features_unavailable,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            FeatureSwitchRow(
+                label = stringResource(R.string.feature_game_mode),
+                hint = stringResource(R.string.feature_game_mode_hint),
+                checked = settings?.gameMode == true,
+                enabled = enabled && settings != null,
+                onCheckedChange = onGameModeChange,
+            )
+            FeatureSwitchRow(
+                label = stringResource(R.string.feature_wind_noise),
+                hint = stringResource(R.string.feature_wind_noise_hint),
+                checked = settings?.windNoiseReduction == true,
+                enabled = enabled && settings != null,
+                onCheckedChange = onWindNoiseChange,
+            )
+            FeatureSwitchRow(
+                label = stringResource(R.string.feature_in_ear),
+                hint = stringResource(R.string.feature_in_ear_hint),
+                checked = settings?.inEarDetection == true,
+                enabled = enabled && settings != null,
+                onCheckedChange = onInEarDetectionChange,
+            )
+            FeatureValueRow(
+                label = stringResource(R.string.feature_eq),
+                value = if (enabled && presetCount != null && eqIndex != null) {
+                    stringResource(R.string.feature_eq_value, eqIndex, presetCount)
+                } else {
+                    stringResource(R.string.diagnostics_unknown)
+                },
+                enabled = enabled && presetCount != null && presetCount > 1,
+                onClick = { eqDialogVisible = true },
+            )
+        }
+    }
+
+    if (eqDialogVisible && presetCount != null) {
+        AlertDialog(
+            onDismissRequest = { eqDialogVisible = false },
+            title = { Text(stringResource(R.string.feature_eq)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    (1..presetCount).forEach { index ->
+                        Text(
+                            text = stringResource(R.string.eq_preset_name, index),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    eqDialogVisible = false
+                                    onEqPresetChange(index)
+                                }
+                                .padding(vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (index == eqIndex) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { eqDialogVisible = false }) {
+                    Text(stringResource(R.string.dialog_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun FeatureSwitchRow(
+    label: String,
+    hint: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(text = label, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+    }
+}
+
+@Composable
+private fun FeatureValueRow(
+    label: String,
+    value: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (enabled) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 

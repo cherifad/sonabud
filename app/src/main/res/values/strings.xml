@@ -138,4 +138,17 @@
     <string name="update_failed">Update failed: %1$s</string>
     <string name="update_retry">Retry</string>
     <string name="update_permission">Allow installs from this app, then tap Install again.</string>
+    <string name="features_title">Features</string>
+    <string name="features_subtitle">Settings stored on the earbuds.</string>
+    <string name="features_unavailable">Not available on this firmware.</string>
+    <string name="feature_game_mode">Game mode</string>
+    <string name="feature_game_mode_hint">Lower latency for gaming</string>
+    <string name="feature_wind_noise">Wind noise reduction</string>
+    <string name="feature_wind_noise_hint">Reduce wind noise while cancelling</string>
+    <string name="feature_in_ear">In-ear detection</string>
+    <string name="feature_in_ear_hint">Pause when an earbud is removed</string>
+    <string name="feature_eq">Equalizer preset</string>
+    <string name="feature_eq_value">%1$d of %2$d</string>
+    <string name="eq_preset_name">Preset %1$d</string>
+    <string name="dialog_cancel">Cancel</string>
 </resources>

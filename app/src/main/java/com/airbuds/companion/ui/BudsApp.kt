@@ -110,6 +110,10 @@ fun BudsApp() {
                 }
             },
             onAncChange = budsViewModel::setAnc,
+            onGameModeChange = budsViewModel::setGameMode,
+            onWindNoiseChange = budsViewModel::setWindNoiseReduction,
+            onInEarDetectionChange = budsViewModel::setInEarDetection,
+            onEqPresetChange = budsViewModel::setEqPreset,
             onDisconnect = {
                 popupVisible = false
                 budsViewModel.disconnect()

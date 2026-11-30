@@ -70,6 +70,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
                     Log.i(TAG, "Ready: $connection")
                     memory.markSupported(connection.address, _uiState.value.deviceName)
                     readAnc()
+                    loadSettings()
                     if (!_uiState.value.battery.isKnown) {
                         // Some firmware answers the first battery command late.
                         delay(500)
@@ -275,6 +276,8 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
                 chipName = null,
                 battery = BudsBattery.Unknown,
                 ancAvailable = false,
+                settings = null,
+                eqIndex = null,
             )
         }
     }
@@ -296,6 +299,40 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setGameMode(enabled: Boolean) = updateSetting(
+        optimistic = { state -> state.copy(settings = state.settings?.copy(gameMode = enabled)) },
+        action = { session.setGameMode(enabled) },
+    )
+
+    fun setWindNoiseReduction(enabled: Boolean) = updateSetting(
+        optimistic = { state ->
+            state.copy(settings = state.settings?.copy(windNoiseReduction = enabled))
+        },
+        action = { session.setWindNoiseReduction(enabled) },
+    )
+
+    fun setInEarDetection(enabled: Boolean) = updateSetting(
+        optimistic = { state ->
+            state.copy(settings = state.settings?.copy(inEarDetection = enabled))
+        },
+        action = { session.setInEarDetection(enabled) },
+    )
+
+    fun setEqPreset(index: Int) {
+        val before = _uiState.value.eqIndex
+        _uiState.update { it.copy(eqIndex = index, error = null) }
+        viewModelScope.launch {
+            try {
+                session.setEqIndex(index)
+                _uiState.update { it.copy(eqIndex = session.readEqIndex() ?: index) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { it.copy(eqIndex = before, error = error.toBudsError()) }
+            }
+        }
+    }
+
     fun hideError() {
         _uiState.update { it.copy(error = null) }
     }
@@ -307,6 +344,35 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
             repository.refreshBattery()
             readAnc()
         }
+    }
+
+    /**
+     * Applies a setting optimistically, then re-reads the firmware state so the
+     * UI never keeps a value the device refused.
+     */
+    private fun updateSetting(
+        optimistic: (BudsUiState) -> BudsUiState,
+        action: suspend () -> Unit,
+    ) {
+        val previous = _uiState.value.settings
+        _uiState.update { state -> optimistic(state).copy(error = null) }
+        viewModelScope.launch {
+            try {
+                action()
+                loadSettings()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Setting update failed", error)
+                _uiState.update { it.copy(settings = previous, error = error.toBudsError()) }
+            }
+        }
+    }
+
+    private suspend fun loadSettings() {
+        val settings = session.readSettings() ?: return
+        val eqIndex = session.readEqIndex()
+        _uiState.update { it.copy(settings = settings, eqIndex = eqIndex) }
     }
 
     private suspend fun readAnc() {
@@ -323,6 +389,12 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
         // 0x2100/0x0D event 8 carries mode changes made with the earbud button.
         YfyProtocol.ancModeFromStatus(frame.payload)?.let { mode ->
             _uiState.update { it.copy(anc = mode, ancAvailable = true) }
+        }
+        // Event 7 is the game-mode switch, also when pressed on the earbud.
+        YfyProtocol.gameModeFromStatus(frame.payload)?.let { enabled ->
+            _uiState.update { state ->
+                state.copy(settings = state.settings?.copy(gameMode = enabled))
+            }
         }
         val status = YfyBatteryParser.parse(frame) ?: return
         _uiState.update { current ->

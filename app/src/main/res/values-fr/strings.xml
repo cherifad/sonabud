@@ -138,4 +138,17 @@
     <string name="update_failed">Échec de la mise à jour : %1$s</string>
     <string name="update_retry">Réessayer</string>
     <string name="update_permission">Autorisez l\'installation depuis cette application, puis appuyez à nouveau sur Installer.</string>
+    <string name="features_title">Fonctions</string>
+    <string name="features_subtitle">Réglages enregistrés dans les écouteurs.</string>
+    <string name="features_unavailable">Indisponible avec ce micrologiciel.</string>
+    <string name="feature_game_mode">Mode jeu</string>
+    <string name="feature_game_mode_hint">Latence réduite pour les jeux</string>
+    <string name="feature_wind_noise">Réduction du bruit du vent</string>
+    <string name="feature_wind_noise_hint">Atténue le vent en réduction de bruit</string>
+    <string name="feature_in_ear">Détection intra-auriculaire</string>
+    <string name="feature_in_ear_hint">Met en pause quand un écouteur est retiré</string>
+    <string name="feature_eq">Préréglage d\'égaliseur</string>
+    <string name="feature_eq_value">%1$d sur %2$d</string>
+    <string name="eq_preset_name">Préréglage %1$d</string>
+    <string name="dialog_cancel">Annuler</string>
 </resources>
