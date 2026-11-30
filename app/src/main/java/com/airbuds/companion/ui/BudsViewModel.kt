@@ -110,6 +110,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 _uiState.update { current ->
                     current.copy(
+                        batteryLoading = current.batteryLoading && !snapshot.battery.isKnown,
                         battery = BudsBattery(
                             leftPercent = snapshot.battery.leftPercent
                                 ?: current.battery.leftPercent,
@@ -465,9 +466,9 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(batteryLoading = !it.battery.isKnown) }
         viewModelScope.launch {
             delay(BATTERY_LOADING_TIMEOUT_MS)
-            _uiState.update { state ->
-                if (state.battery.isKnown) state else state.copy(batteryLoading = false)
-            }
+            // Always settle: leaving the flag on would keep the placeholder up
+            // even after a poll delivered values.
+            _uiState.update { it.copy(batteryLoading = false) }
         }
     }
 
