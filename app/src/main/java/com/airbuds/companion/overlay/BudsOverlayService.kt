@@ -1,5 +1,8 @@
 package com.airbuds.companion.overlay
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -13,6 +16,8 @@ import android.os.IBinder
 import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.DecelerateInterpolator
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +70,9 @@ class BudsOverlayService : Service() {
         }
 
     private var overlayView: ComposeView? = null
+    private var overlayParams: WindowManager.LayoutParams? = null
+    private var slideAnimator: ValueAnimator? = null
+    private var slidingOut = false
     private var autoHide: Runnable? = null
     private var sessionJob: Job? = null
     private var lifecycleOwner: OverlayLifecycleOwner? = null
@@ -110,7 +118,7 @@ class BudsOverlayService : Service() {
 
     private fun scheduleAutoHide() {
         autoHide?.let { handler.removeCallbacks(it) }
-        val runnable = Runnable { removeOverlay() }
+        val runnable = Runnable { hideOverlay() }
         autoHide = runnable
         handler.postDelayed(runnable, AUTO_HIDE_MS)
     }
@@ -124,7 +132,7 @@ class BudsOverlayService : Service() {
             // from the foreground and must survive a disconnect to be able to
             // show the card when the earbuds come back.
             BudsStateHolder.state.collect { state ->
-                if (!state.connected) removeOverlay()
+                if (!state.connected) hideOverlay()
             }
         }
     }
@@ -138,7 +146,11 @@ class BudsOverlayService : Service() {
     }
 
     private fun showOverlay(): Boolean {
-        if (overlayView != null) return true
+        if (overlayView != null) {
+            // A show can arrive while the previous card is still sliding out.
+            if (slidingOut) slideIn()
+            return true
+        }
         Log.i(TAG, "adding overlay window")
 
         val owner = OverlayLifecycleOwner()
@@ -152,7 +164,7 @@ class BudsOverlayService : Service() {
                     OverlayPopupContent(
                         state = state,
                         onAncChange = { mode -> BudsStateHolder.onAncSelected?.invoke(mode) },
-                        onDismiss = { removeOverlay() },
+                        onDismiss = { hideOverlay() },
                     )
                 }
             }
@@ -170,6 +182,10 @@ class BudsOverlayService : Service() {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            // Start fully below the screen: adding at y = 0 first would flash
+            // the card in its final place for a frame before sliding. With
+            // bottom gravity a negative y is below the screen.
+            y = -resources.displayMetrics.heightPixels
         }
 
         try {
@@ -188,18 +204,79 @@ class BudsOverlayService : Service() {
         owner.start()
         owner.resume()
         overlayView = view
+        overlayParams = params
         lifecycleOwner = owner
+        slideIn()
         return true
     }
 
+    /**
+     * Brings the card in from below the screen.
+     *
+     * The window itself moves, not the Compose content: a wrap-content surface
+     * would clip anything drawn outside its bounds, so animating inside would
+     * still look like a pop.
+     */
+    private fun slideIn() {
+        val view = overlayView ?: return
+        val params = overlayParams ?: return
+        slidingOut = false
+        slideAnimator?.cancel()
+        view.post {
+            if (overlayView !== view || slidingOut) return@post
+            slideAnimator = ValueAnimator.ofInt(params.y, 0).apply {
+                duration = SLIDE_IN_MS
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { animation ->
+                    params.y = animation.animatedValue as Int
+                    if (view.isAttachedToWindow) {
+                        runCatching { windowManager.updateViewLayout(view, params) }
+                    }
+                }
+                start()
+            }
+        }
+    }
+
+    /** Slides the card out, then removes it; the service keeps running. */
+    private fun hideOverlay() {
+        val view = overlayView
+        val params = overlayParams
+        if (view == null || params == null) return
+        if (slidingOut) return
+        slidingOut = true
+        slideAnimator?.cancel()
+        val height = view.height.takeIf { it > 0 } ?: SLIDE_FALLBACK_PX
+        slideAnimator = ValueAnimator.ofInt(params.y, -height).apply {
+            duration = SLIDE_OUT_MS
+            interpolator = AccelerateInterpolator()
+            addUpdateListener { animation ->
+                params.y = animation.animatedValue as Int
+                if (view.isAttachedToWindow) {
+                    runCatching { windowManager.updateViewLayout(view, params) }
+                }
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (slidingOut) removeOverlay()
+                }
+            })
+            start()
+        }
+    }
+
     private fun removeOverlay() {
+        slideAnimator?.cancel()
+        slideAnimator = null
         val view = overlayView
         if (view != null && view.isAttachedToWindow) {
             runCatching { windowManager.removeView(view) }
         }
         lifecycleOwner?.destroy()
         overlayView = null
+        overlayParams = null
         lifecycleOwner = null
+        slidingOut = false
     }
 
     private fun createNotificationChannel() {
@@ -240,6 +317,9 @@ class BudsOverlayService : Service() {
         private const val TAG = "BudsOverlayService"
         private const val CHANNEL_ID = "buds_overlay"
         private const val AUTO_HIDE_MS = 6_000L
+        private const val SLIDE_IN_MS = 260L
+        private const val SLIDE_OUT_MS = 200L
+        private const val SLIDE_FALLBACK_PX = 600
         private const val ACTION_SHOW = "com.airbuds.companion.action.SHOW_OVERLAY"
         private const val NOTIFICATION_ID = 41
 
