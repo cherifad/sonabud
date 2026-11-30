@@ -153,4 +153,12 @@
     <string name="dialog_cancel">Cancel</string>
     <string name="battery_loading">…</string>
     <string name="battery_reading">Reading battery from the earbuds…</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_show_popup">Show the earbud card on connect</string>
+    <string name="settings_show_popup_hint">Open it automatically when the earbuds become ready</string>
+    <string name="settings_diagnostics">Diagnostics</string>
+    <string name="settings_diagnostics_hint">Connection state, frames and permission checks</string>
+    <string name="settings_forget">Forget %1$s</string>
+    <string name="settings_this_device">this device</string>
+    <string name="settings_version">Sonabud %1$s</string>
 </resources>

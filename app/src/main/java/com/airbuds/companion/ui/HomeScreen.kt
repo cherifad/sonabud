@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Button
@@ -33,6 +34,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -72,6 +74,7 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onOpenDiagnostics: (() -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -83,7 +86,11 @@ fun HomeScreen(
             .padding(horizontal = 20.dp),
     ) {
         Spacer(Modifier.height(14.dp))
-        HomeHeader(state = state, onPrimaryAction = onPrimaryAction)
+        HomeHeader(
+            state = state,
+            onPrimaryAction = onPrimaryAction,
+            onOpenSettings = onOpenSettings,
+        )
         state.visibleError?.let { error ->
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -164,7 +171,11 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeHeader(state: BudsUiState, onPrimaryAction: () -> Unit) {
+private fun HomeHeader(
+    state: BudsUiState,
+    onPrimaryAction: () -> Unit,
+    onOpenSettings: (() -> Unit)? = null,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(
@@ -184,6 +195,15 @@ private fun HomeHeader(state: BudsUiState, onPrimaryAction: () -> Unit) {
             busy = state.busy,
             onClick = onPrimaryAction,
         )
+        if (onOpenSettings != null) {
+            IconButton(onClick = onOpenSettings) {
+                Icon(
+                    imageVector = Icons.Filled.Settings,
+                    contentDescription = stringResource(R.string.settings_title),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

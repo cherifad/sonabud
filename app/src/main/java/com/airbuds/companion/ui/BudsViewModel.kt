@@ -391,6 +391,13 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Forgets the remembered earbuds and drops the current link. */
+    fun forgetDevice() {
+        memory.forget(lastAttemptAddress ?: memory.lastAddress)
+        disconnect()
+        _uiState.update { it.copy(deviceName = null, chipName = null) }
+    }
+
     fun hideError() {
         _uiState.update { it.copy(error = null) }
     }

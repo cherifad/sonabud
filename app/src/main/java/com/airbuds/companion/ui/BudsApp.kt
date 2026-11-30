@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.airbuds.companion.BuildConfig
+import com.airbuds.companion.data.preferences.AppPreferences
 import com.airbuds.companion.data.preferences.OnboardingPreferences
 import kotlinx.coroutines.delay
 
@@ -44,6 +45,7 @@ fun BudsApp() {
     var popupVisible by rememberSaveable { mutableStateOf(false) }
     var autoShown by rememberSaveable { mutableStateOf(false) }
     var showDiagnostics by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
 
     val updateViewModel: UpdateViewModel = viewModel()
     val updateState by updateViewModel.state.collectAsStateWithLifecycle()
@@ -60,6 +62,10 @@ fun BudsApp() {
     }
 
     val onboardingPreferences = remember(context) { OnboardingPreferences(context) }
+    val appPreferences = remember(context) { AppPreferences(context) }
+    var showPopupOnConnect by rememberSaveable {
+        mutableStateOf(appPreferences.showPopupOnConnect)
+    }
     var onboardingDone by rememberSaveable { mutableStateOf(onboardingPreferences.completed) }
 
     if (debuggable && showDiagnostics) {
@@ -78,8 +84,8 @@ fun BudsApp() {
     }
 
     // Play the "case just opened" moment once, when the earbuds are ready.
-    LaunchedEffect(state.connected) {
-        if (state.connected && !autoShown) {
+    LaunchedEffect(state.connected, showPopupOnConnect) {
+        if (state.connected && !autoShown && showPopupOnConnect) {
             delay(400)
             popupVisible = true
             autoShown = true
@@ -132,6 +138,7 @@ fun BudsApp() {
             } else {
                 null
             },
+            onOpenSettings = { showSettings = true },
             modifier = Modifier.blur(blurRadius),
         )
         BudsPopup(
@@ -139,6 +146,29 @@ fun BudsApp() {
             state = state,
             onAncChange = budsViewModel::setAnc,
             onDismiss = { popupVisible = false },
+        )
+        SettingsSheet(
+            visible = showSettings,
+            showPopupOnConnect = showPopupOnConnect,
+            deviceName = state.deviceName,
+            connected = state.connected,
+            onShowPopupChange = { enabled ->
+                showPopupOnConnect = enabled
+                appPreferences.showPopupOnConnect = enabled
+            },
+            onForgetDevice = {
+                showSettings = false
+                popupVisible = false
+                autoShown = false
+                budsViewModel.forgetDevice()
+            },
+            onOpenDiagnostics = {
+                showSettings = false
+                if (debuggable) {
+                    showDiagnostics = true
+                }
+            },
+            onDismiss = { showSettings = false },
         )
         ConnectSheet(
             visible = state.connectSheetVisible,

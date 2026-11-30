@@ -55,6 +55,28 @@ class DeviceMemory(context: Context) {
             .apply()
     }
 
+    /**
+     * Drops everything remembered about [address].
+     *
+     * Used by "Forget device": the app must start from a clean sheet, including
+     * the cached levels and a previous "unsupported" verdict.
+     */
+    fun forget(address: String?) {
+        val editor = preferences.edit()
+        if (address != null) {
+            editor
+                .remove(batteryKey(address, "left"))
+                .remove(batteryKey(address, "right"))
+                .remove(batteryKey(address, "case"))
+                .remove(batteryKey(address, "at"))
+            editor.putStringSet(KEY_UNSUPPORTED, unsupported() - address)
+        }
+        if (address == null || address == lastAddress) {
+            editor.remove(KEY_LAST_ADDRESS).remove(KEY_LAST_NAME)
+        }
+        editor.apply()
+    }
+
     private fun batteryKey(address: String, field: String) = "battery_${address}_$field"
 
     fun unsupported(): Set<String> =
