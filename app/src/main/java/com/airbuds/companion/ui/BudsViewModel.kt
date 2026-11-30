@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.airbuds.companion.data.ble.ActiveRaceTransport
+import com.airbuds.companion.data.ble.BlePermissions
 import com.airbuds.companion.data.ble.BudsSession
 import com.airbuds.companion.data.ble.GattTransport
 import com.airbuds.companion.data.ble.RaceCommandQueue
@@ -61,6 +62,10 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
     private var scanJob: Job? = null
     private var connectJob: Job? = null
     private var lastAttemptAddress: String? = null
+
+    /** Set when the user disconnects on purpose, so resume does not fight them. */
+    private var userDisconnected = false
+    private var lastAutoAttemptAt = 0L
 
     init {
         viewModelScope.launch {
@@ -179,6 +184,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
     @SuppressLint("MissingPermission")
     fun connect(device: BluetoothDevice) {
         stopScan()
+        userDisconnected = false
         connectJob?.cancel()
         lastAttemptAddress = device.address
         _uiState.update {
@@ -256,6 +262,37 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Re-establishes the control link when the screen comes back.
+     *
+     * The phone's Bluetooth connection and the app's SPP channel are different
+     * links: leaving the app can drop the channel (or the process) while the
+     * earbuds stay connected to Android. Without this the user had to walk
+     * through the connect sheet every time.
+     */
+    fun onScreenVisible() {
+        val state = _uiState.value
+        if (state.connected || state.busy || userDisconnected) return
+        viewModelScope.launch { autoReconnect() }
+    }
+
+    private suspend fun autoReconnect() {
+        val context = getApplication<Application>()
+        if (!BlePermissions.hasConnectPermissions(context)) return
+        val now = System.currentTimeMillis()
+        if (now - lastAutoAttemptAt < AUTO_RECONNECT_COOLDOWN_MS) return
+        lastAutoAttemptAt = now
+
+        val remembered = memory.lastAddress
+        val connected = gatt.connectedDevices().map { it.device }
+        val target = connected.firstOrNull { it.address == remembered }
+            ?: connected.firstOrNull()
+            ?: remembered?.let { gatt.remoteDevice(it) }
+            ?: return
+        Log.i(TAG, "Auto-reconnect to ${target.address}")
+        connect(target)
+    }
+
     /** Retries the last address after a failed connection. */
     fun retry() {
         val address = lastAttemptAddress ?: return
@@ -265,6 +302,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun disconnect() {
         stopScan()
+        userDisconnected = true
         connectJob?.cancel()
         connectJob = null
         gatt.close()
@@ -422,5 +460,8 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         private const val TAG = "BudsViewModel"
+
+        /** Do not retry an automatic reconnect more often than this. */
+        private const val AUTO_RECONNECT_COOLDOWN_MS = 15_000L
     }
 }

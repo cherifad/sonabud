@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.airbuds.companion.BuildConfig
@@ -33,6 +35,11 @@ import kotlinx.coroutines.delay
 fun BudsApp() {
     val budsViewModel: BudsViewModel = viewModel()
     val state by budsViewModel.uiState.collectAsStateWithLifecycle()
+
+    // Re-open the control link when the app comes back to the foreground.
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        budsViewModel.onScreenVisible()
+    }
 
     var popupVisible by rememberSaveable { mutableStateOf(false) }
     var autoShown by rememberSaveable { mutableStateOf(false) }
