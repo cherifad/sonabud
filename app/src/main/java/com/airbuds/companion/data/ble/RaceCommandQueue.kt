@@ -16,8 +16,18 @@ class RaceCommandTimeoutException(
 )
 
 /** Executes one serialized RACE command and returns its matching response. */
-fun interface RaceCommandExecutor {
+interface RaceCommandExecutor {
     suspend fun execute(request: RaceFrame): RaceFrame
+
+    /**
+     * Executes [request] and waits for the first response accepted by [accept].
+     *
+     * Some firmware answers with a one-byte acknowledgement before the real
+     * payload (battery does this); frames the predicate rejects are delivered as
+     * indications instead of completing the request.
+     */
+    suspend fun execute(request: RaceFrame, accept: (RaceFrame) -> Boolean): RaceFrame =
+        execute(request)
 }
 
 /**
@@ -42,10 +52,21 @@ class RaceCommandQueue(
     }
 
     private val mutex = Mutex()
-    private val pending = ConcurrentHashMap<Int, CompletableDeferred<RaceFrame>>()
+    private class Pending(
+        val deferred: CompletableDeferred<RaceFrame>,
+        val accept: (RaceFrame) -> Boolean,
+    )
+
+    private val pending = ConcurrentHashMap<Int, Pending>()
 
     /** Sends [request] and returns the matching response, retrying on timeout. */
-    override suspend fun execute(request: RaceFrame): RaceFrame {
+    override suspend fun execute(request: RaceFrame): RaceFrame =
+        execute(request) { true }
+
+    override suspend fun execute(
+        request: RaceFrame,
+        accept: (RaceFrame) -> Boolean,
+    ): RaceFrame {
         require(request.type == RaceType.Request) {
             "Only request frames can be executed, got ${request.type}"
         }
@@ -55,14 +76,14 @@ class RaceCommandQueue(
             while (attempts < maxAttempts) {
                 attempts++
                 val deferred = CompletableDeferred<RaceFrame>()
-                pending[request.commandId] = deferred
+                pending[request.commandId] = Pending(deferred, accept)
                 try {
                     transport.write(RaceCodec.encode(request))
                     return@withLock withTimeout(timeoutMillis) { deferred.await() }
                 } catch (_: TimeoutCancellationException) {
                     // Retry until maxAttempts is reached.
                 } finally {
-                    if (pending[request.commandId] === deferred) {
+                    if (pending[request.commandId]?.deferred === deferred) {
                         pending.remove(request.commandId)
                     }
                 }
@@ -79,8 +100,11 @@ class RaceCommandQueue(
                 // responses (`0x2100/0x0D`), so a response is only an answer
                 // when it matches a pending request and is not a status push.
                 val pendingRequest = pending[frame.commandId]
-                if (pendingRequest != null && !YfyProtocol.isStatusPayload(frame.payload)) {
-                    pendingRequest.complete(frame)
+                if (pendingRequest != null &&
+                    !YfyProtocol.isStatusPayload(frame.payload) &&
+                    pendingRequest.accept(frame)
+                ) {
+                    pendingRequest.deferred.complete(frame)
                 } else {
                     onIndication(frame)
                 }
