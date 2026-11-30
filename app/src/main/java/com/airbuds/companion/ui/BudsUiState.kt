@@ -21,6 +21,7 @@ data class BudsUiState(
     val battery: BudsBattery = BudsBattery.Unknown,
     val anc: AncMode = AncMode.NoiseCancelling,
     val ancAvailable: Boolean = false,
+    val batteryLoading: Boolean = false,
     val settings: YfySettingsSnapshot? = null,
     val eqIndex: Int? = null,
     val error: BudsError? = null,

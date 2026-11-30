@@ -73,6 +73,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(connection = connection) }
                 if (connection is BudsConnection.Ready) {
                     Log.i(TAG, "Ready: $connection")
+                    startBatteryLoading()
                     memory.markSupported(connection.address, _uiState.value.deviceName)
                     readAnc()
                     loadSettings()
@@ -314,6 +315,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
                 chipName = null,
                 battery = BudsBattery.Unknown,
                 ancAvailable = false,
+                batteryLoading = false,
                 settings = null,
                 eqIndex = null,
             )
@@ -407,6 +409,23 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Shows a skeleton until the first status push arrives.
+     *
+     * The firmware only sends levels once it has something to say (lid, bud
+     * change, periodic while active), so the card can stay empty for a moment
+     * after connecting; a spinner beats a dash that looks like a failure.
+     */
+    private fun startBatteryLoading() {
+        _uiState.update { it.copy(batteryLoading = !it.battery.isKnown) }
+        viewModelScope.launch {
+            delay(BATTERY_LOADING_TIMEOUT_MS)
+            _uiState.update { state ->
+                if (state.battery.isKnown) state else state.copy(batteryLoading = false)
+            }
+        }
+    }
+
     private suspend fun loadSettings() {
         val settings = session.readSettings() ?: return
         val eqIndex = session.readEqIndex()
@@ -437,6 +456,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
         val status = YfyBatteryParser.parse(frame) ?: return
         _uiState.update { current ->
             current.copy(
+                batteryLoading = false,
                 battery = BudsBattery(
                     leftPercent = status.left.percent ?: current.battery.leftPercent,
                     rightPercent = status.right.percent ?: current.battery.rightPercent,
@@ -463,5 +483,8 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
 
         /** Do not retry an automatic reconnect more often than this. */
         private const val AUTO_RECONNECT_COOLDOWN_MS = 15_000L
+
+        /** How long the battery card shows a skeleton before falling back. */
+        private const val BATTERY_LOADING_TIMEOUT_MS = 8_000L
     }
 }

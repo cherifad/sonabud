@@ -490,27 +490,32 @@ private fun BatteryCard(state: BudsUiState) {
                 BatteryRow(
                     label = stringResource(R.string.battery_left),
                     level = battery.leftPercent,
+                    loading = state.batteryLoading,
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 BatteryRow(
                     label = stringResource(R.string.battery_right),
                     level = battery.rightPercent,
+                    loading = state.batteryLoading,
                 )
             } else {
                 BatteryRow(
                     label = stringResource(R.string.battery_earbud_one),
                     level = battery.agentPercent,
+                    loading = state.batteryLoading,
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 BatteryRow(
                     label = stringResource(R.string.battery_earbud_two),
                     level = battery.partnerPercent,
+                    loading = state.batteryLoading,
                 )
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             BatteryRow(
                 label = stringResource(R.string.battery_case),
                 level = battery.casePercent,
+                loading = state.batteryLoading,
             )
         }
     }

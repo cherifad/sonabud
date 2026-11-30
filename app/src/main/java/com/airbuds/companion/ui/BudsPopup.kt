@@ -234,6 +234,7 @@ internal fun BudsPopupCard(
                         },
                     ),
                     level = state.battery.leftPercent ?: state.battery.agentPercent,
+                    loading = state.batteryLoading,
                     modifier = Modifier.weight(1f),
                 )
                 BatteryColumn(
@@ -249,11 +250,13 @@ internal fun BudsPopupCard(
                         },
                     ),
                     level = state.battery.rightPercent ?: state.battery.partnerPercent,
+                    loading = state.batteryLoading,
                     modifier = Modifier.weight(1f),
                 )
                 BatteryColumn(
                     label = stringResource(R.string.battery_case),
                     level = state.battery.casePercent,
+                    loading = state.batteryLoading,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -278,7 +281,12 @@ internal fun BudsPopupCard(
 }
 
 @Composable
-private fun BatteryColumn(label: String, level: Int?, modifier: Modifier = Modifier) {
+private fun BatteryColumn(
+    label: String,
+    level: Int?,
+    modifier: Modifier = Modifier,
+    loading: Boolean = false,
+) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = label,
@@ -289,8 +297,11 @@ private fun BatteryColumn(label: String, level: Int?, modifier: Modifier = Modif
         BatteryPill(level = level)
         Spacer(Modifier.height(8.dp))
         Text(
-            text = level?.let { stringResource(R.string.battery_percent, it) }
-                ?: stringResource(R.string.battery_unknown),
+            text = when {
+                loading -> stringResource(R.string.battery_loading)
+                level != null -> stringResource(R.string.battery_percent, level)
+                else -> stringResource(R.string.battery_unknown)
+            },
             style = MaterialTheme.typography.titleMedium,
         )
     }

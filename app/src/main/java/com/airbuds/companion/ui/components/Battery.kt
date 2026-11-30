@@ -1,7 +1,11 @@
 package com.airbuds.companion.ui.components
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -18,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -105,8 +110,24 @@ fun BatteryPill(level: Int?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun BatteryRow(label: String, level: Int?, modifier: Modifier = Modifier) {
+fun BatteryRow(
+    label: String,
+    level: Int?,
+    modifier: Modifier = Modifier,
+    loading: Boolean = false,
+) {
     val color = level?.let { batteryColor(it) } ?: MaterialTheme.colorScheme.outlineVariant
+    val pulse by rememberInfiniteTransition(label = "batteryLoading").animateFloat(
+        initialValue = 0.30f,
+        targetValue = 0.70f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "batteryPulse",
+    )
+    val trackColor = if (loading) {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = pulse)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -124,20 +145,23 @@ fun BatteryRow(label: String, level: Int?, modifier: Modifier = Modifier) {
                 .width(96.dp)
                 .height(6.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(trackColor),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth(((level ?: 0) / 100f).coerceIn(0f, 1f))
+                    .fillMaxWidth(if (loading) 0f else ((level ?: 0) / 100f).coerceIn(0f, 1f))
                     .clip(CircleShape)
                     .background(color),
             )
         }
         Spacer(Modifier.width(12.dp))
         Text(
-            text = level?.let { stringResource(R.string.battery_percent, it) }
-                ?: stringResource(R.string.battery_unknown),
+            text = when {
+                loading -> stringResource(R.string.battery_loading)
+                level != null -> stringResource(R.string.battery_percent, level)
+                else -> stringResource(R.string.battery_unknown)
+            },
             modifier = Modifier.width(46.dp),
             textAlign = TextAlign.End,
             style = MaterialTheme.typography.labelLarge,
