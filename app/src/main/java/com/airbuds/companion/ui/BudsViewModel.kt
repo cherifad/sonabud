@@ -66,6 +66,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
     /** Set when the user disconnects on purpose, so resume does not fight them. */
     private var userDisconnected = false
     private var lastAutoAttemptAt = 0L
+    private var batteryPollJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -90,6 +91,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     readAnc()
                     loadSettings()
+                    startBatteryPolling()
                     if (!_uiState.value.battery.isKnown) {
                         // Some firmware answers the first battery command late.
                         delay(500)
@@ -316,6 +318,8 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun disconnect() {
         stopScan()
+        batteryPollJob?.cancel()
+        batteryPollJob = null
         userDisconnected = true
         connectJob?.cancel()
         connectJob = null
@@ -429,6 +433,34 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
      * change, periodic while active), so the card can stay empty for a moment
      * after connecting; a spinner beats a dash that looks like a failure.
      */
+    /**
+     * Polls the levels while connected.
+     *
+     * The firmware only streams status when something changes, so a periodic
+     * read keeps the card accurate without waiting for a lid or bud event.
+     */
+    private fun startBatteryPolling() {
+        batteryPollJob?.cancel()
+        batteryPollJob = viewModelScope.launch {
+            while (true) {
+                delay(BATTERY_POLL_INTERVAL_MS)
+                if (!_uiState.value.connected) break
+                // The buds sleep and drop the channel when nobody talks to them;
+                // polling keeps the session warm and detects a dead link instead
+                // of leaving a stale "Connected" badge with frozen levels.
+                val alive = runCatching { session.isLinkAlive() }.getOrDefault(false)
+                if (!alive) {
+                    Log.w(TAG, "Control link lost, reconnecting")
+                    repository.detach()
+                    _uiState.update { it.copy(error = BudsError.Timeout) }
+                    onScreenVisible()
+                    break
+                }
+                runCatching { repository.refreshBattery() }
+            }
+        }
+    }
+
     private fun startBatteryLoading() {
         _uiState.update { it.copy(batteryLoading = !it.battery.isKnown) }
         viewModelScope.launch {
@@ -502,6 +534,9 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
 
         /** Do not retry an automatic reconnect more often than this. */
         private const val AUTO_RECONNECT_COOLDOWN_MS = 15_000L
+
+        /** How often the levels are polled while connected. */
+        private const val BATTERY_POLL_INTERVAL_MS = 5_000L
 
         /** How long the battery card shows a skeleton before falling back. */
         private const val BATTERY_LOADING_TIMEOUT_MS = 8_000L
