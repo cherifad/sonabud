@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.airbuds.companion.BuildConfig
 import com.airbuds.companion.data.preferences.AppPreferences
+import com.airbuds.companion.overlay.OverlayPermission
 import com.airbuds.companion.data.preferences.OnboardingPreferences
 import kotlinx.coroutines.delay
 
@@ -203,6 +204,8 @@ fun BudsApp() {
         SettingsSheet(
             visible = showSettings,
             showPopupOnConnect = showPopupOnConnect,
+            overlayGranted = remember(showSettings) { OverlayPermission.canDraw(context) },
+            onOpenOverlaySettings = { OverlayPermission.openSettings(context) },
             deviceName = state.deviceName,
             connected = state.connected,
             onShowPopupChange = { enabled ->

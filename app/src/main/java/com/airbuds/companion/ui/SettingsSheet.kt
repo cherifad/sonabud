@@ -34,6 +34,8 @@ import com.airbuds.companion.R
 fun SettingsSheet(
     visible: Boolean,
     showPopupOnConnect: Boolean,
+    overlayGranted: Boolean,
+    onOpenOverlaySettings: () -> Unit,
     deviceName: String?,
     connected: Boolean,
     onShowPopupChange: (Boolean) -> Unit,
@@ -75,6 +77,34 @@ fun SettingsSheet(
                     )
                 }
                 Switch(checked = showPopupOnConnect, onCheckedChange = onShowPopupChange)
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenOverlaySettings)
+                    .padding(vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_overlay),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(
+                        text = stringResource(
+                            if (overlayGranted) {
+                                R.string.settings_overlay_on
+                            } else {
+                                R.string.settings_overlay_off
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

@@ -118,7 +118,7 @@
     <string name="onboarding_start">Start</string>
 
     <string name="overlay_title">System overlay (debug)</string>
-    <string name="overlay_description">Floating card over other apps. This spike uses mock data.</string>
+    <string name="overlay_description">Floating card over other apps, showing the live session state.</string>
     <string name="overlay_permission">Overlay permission</string>
     <string name="overlay_notifications">Notifications</string>
     <string name="overlay_open_settings">Open overlay settings</string>
@@ -161,4 +161,7 @@
     <string name="settings_forget">Forget %1$s</string>
     <string name="settings_this_device">this device</string>
     <string name="settings_version">Sonabud %1$s</string>
+    <string name="settings_overlay">Show over other apps</string>
+    <string name="settings_overlay_on">Granted — the card can appear outside the app</string>
+    <string name="settings_overlay_off">Not granted — tap to allow the card outside the app</string>
 </resources>

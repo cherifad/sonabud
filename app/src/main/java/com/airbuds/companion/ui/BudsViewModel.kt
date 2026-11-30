@@ -7,6 +7,9 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.airbuds.companion.data.ble.ActiveRaceTransport
+import com.airbuds.companion.overlay.BudsOverlayService
+import com.airbuds.companion.overlay.BudsStateHolder
+import com.airbuds.companion.overlay.OverlayPermission
 import com.airbuds.companion.data.ble.BlePermissions
 import com.airbuds.companion.data.ble.BudsSession
 import com.airbuds.companion.data.ble.GattTransport
@@ -71,6 +74,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
     private var lastAutoAttemptAt = 0L
     private var batteryPollJob: Job? = null
     private var retryJob: Job? = null
+    private var uiVisible = false
 
     /** One-shot events asking the UI to show the accessory card. */
     private val _popupRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -80,6 +84,13 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
     private var lidOpen = false
 
     init {
+        // The overlay service runs outside this ViewModel; publish the state and
+        // wire its commands back to the session.
+        viewModelScope.launch {
+            _uiState.collect { BudsStateHolder.state.value = it }
+        }
+        BudsStateHolder.onAncSelected = { mode -> setAnc(mode) }
+
         viewModelScope.launch {
             repository.connection.collect { connection ->
                 _uiState.update { it.copy(connection = connection) }
@@ -103,6 +114,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
                     readAnc()
                     loadSettings()
                     startBatteryPolling()
+                    showOverlayIfBackgrounded()
                     if (!_uiState.value.battery.isKnown) {
                         // Some firmware answers the first battery command late.
                         delay(500)
@@ -309,6 +321,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
      * through the connect sheet every time.
      */
     fun onScreenVisible() {
+        uiVisible = true
         startRetryLoop()
         val state = _uiState.value
         if (state.connected || state.busy || userDisconnected) return
@@ -317,8 +330,17 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Stops the background attempts; called when the screen leaves the foreground. */
     fun onScreenHidden() {
+        uiVisible = false
         retryJob?.cancel()
         retryJob = null
+    }
+
+    /** Shows the system overlay when the activity is not in front. */
+    private fun showOverlayIfBackgrounded() {
+        if (uiVisible) return
+        val app = getApplication<Application>()
+        if (!OverlayPermission.canDraw(app)) return
+        BudsOverlayService.start(app)
     }
 
     /**
@@ -386,6 +408,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
         spp.close()
         repository.detach()
         lidOpen = false
+        BudsOverlayService.stop(getApplication())
         _uiState.update {
             it.copy(
                 deviceName = null,
@@ -475,6 +498,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
         spp.close()
         repository.detach()
         lidOpen = false
+        BudsOverlayService.stop(getApplication())
     }
 
     /** Forgets the remembered earbuds and drops the current link. */
@@ -598,6 +622,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
         YfyProtocol.lidOpenFromStatus(frame.payload)?.let { open ->
             if (open && !lidOpen) {
                 _popupRequests.tryEmit(Unit)
+                showOverlayIfBackgrounded()
             }
             lidOpen = open
         }

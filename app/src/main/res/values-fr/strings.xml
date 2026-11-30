@@ -118,7 +118,7 @@
     <string name="onboarding_start">Démarrer</string>
 
     <string name="overlay_title">Overlay système (debug)</string>
-    <string name="overlay_description">Carte flottante par-dessus les autres apps. Ce spike utilise des données simulées.</string>
+    <string name="overlay_description">Carte flottante par-dessus les autres apps, avec l\'état réel de la session.</string>
     <string name="overlay_permission">Permission d\'affichage</string>
     <string name="overlay_notifications">Notifications</string>
     <string name="overlay_open_settings">Ouvrir les réglages d\'overlay</string>
@@ -161,4 +161,7 @@
     <string name="settings_forget">Oublier %1$s</string>
     <string name="settings_this_device">cet appareil</string>
     <string name="settings_version">Sonabud %1$s</string>
+    <string name="settings_overlay">Afficher par-dessus les autres applications</string>
+    <string name="settings_overlay_on">Autorisé — la fiche peut apparaître hors de l\'application</string>
+    <string name="settings_overlay_off">Non autorisé — appuyez pour activer l\'affichage hors de l\'application</string>
 </resources>

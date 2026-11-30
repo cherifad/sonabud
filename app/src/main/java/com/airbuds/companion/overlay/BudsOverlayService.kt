@@ -13,6 +13,7 @@ import android.os.IBinder
 import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,12 +43,15 @@ import com.airbuds.companion.ui.theme.BudsTheme
  */
 class BudsOverlayService : Service() {
 
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
     private val windowManager: WindowManager
         get() = requireNotNull(getSystemService(WindowManager::class.java)) {
             "WindowManager is not available"
         }
 
     private var overlayView: ComposeView? = null
+    private var autoHide: Runnable? = null
     private var lifecycleOwner: OverlayLifecycleOwner? = null
 
     override fun onCreate() {
@@ -78,12 +82,21 @@ class BudsOverlayService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        scheduleAutoHide()
         return START_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private fun scheduleAutoHide() {
+        autoHide?.let { handler.removeCallbacks(it) }
+        val runnable = Runnable { stopSelf() }
+        autoHide = runnable
+        handler.postDelayed(runnable, AUTO_HIDE_MS)
+    }
+
     override fun onDestroy() {
+        autoHide?.let { handler.removeCallbacks(it) }
         removeOverlay()
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
@@ -99,25 +112,10 @@ class BudsOverlayService : Service() {
             )
             setContent {
                 BudsTheme {
-                    var state by remember {
-                        mutableStateOf(
-                            BudsUiState(
-                                connection = BudsConnection.Ready("overlay"),
-                                deviceName = "Buds Pro",
-                                chipName = "AB1565",
-                                battery = BudsBattery(
-                                    leftPercent = 82,
-                                    rightPercent = 79,
-                                    casePercent = 64,
-                                ),
-                                anc = AncMode.NoiseCancelling,
-                                ancAvailable = true,
-                            ),
-                        )
-                    }
+                    val state by BudsStateHolder.state.collectAsState()
                     OverlayPopupContent(
                         state = state,
-                        onAncChange = { state = state.copy(anc = it) },
+                        onAncChange = { mode -> BudsStateHolder.onAncSelected?.invoke(mode) },
                         onDismiss = { stopSelf() },
                     )
                 }
@@ -205,6 +203,7 @@ class BudsOverlayService : Service() {
     companion object {
         private const val TAG = "BudsOverlayService"
         private const val CHANNEL_ID = "buds_overlay"
+        private const val AUTO_HIDE_MS = 6_000L
         private const val NOTIFICATION_ID = 41
 
         fun start(context: Context) {
