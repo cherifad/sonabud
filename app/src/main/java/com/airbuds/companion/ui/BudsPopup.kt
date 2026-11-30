@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -58,6 +59,7 @@ import com.airbuds.companion.ui.components.AncSelector
 import com.airbuds.companion.ui.components.BatteryPill
 import com.airbuds.companion.ui.components.BudsIllustration
 import com.airbuds.companion.ui.theme.AccentGreen
+import com.airbuds.companion.ui.theme.InstrumentSerif
 import com.airbuds.companion.ui.theme.AccentRed
 
 /**
@@ -146,9 +148,9 @@ internal fun BudsPopupCard(
                 detectTapGestures(onTap = {})
             },
         shape = RoundedCornerShape(32.dp),
-        color = scheme.surface,
+        color = scheme.surfaceContainerLow,
         tonalElevation = 0.dp,
-        shadowElevation = 24.dp,
+        shadowElevation = 18.dp,
         border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
         Column(
@@ -161,7 +163,10 @@ internal fun BudsPopupCard(
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = state.deviceName ?: stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontFamily = InstrumentSerif,
+                            fontWeight = FontWeight.Normal,
+                        ),
                     )
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -169,7 +174,9 @@ internal fun BudsPopupCard(
                             Modifier
                                 .size(6.dp)
                                 .clip(CircleShape)
-                                .background(if (state.connected) AccentGreen else AccentRed),
+                                .background(
+                                    if (state.connected) AccentGreen else scheme.onSurfaceVariant,
+                                ),
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
@@ -181,7 +188,7 @@ internal fun BudsPopupCard(
                                 },
                             ),
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (state.connected) AccentGreen else AccentRed,
+                            color = if (state.connected) AccentGreen else scheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -266,8 +273,8 @@ internal fun BudsPopupCard(
             HorizontalDivider(color = scheme.outlineVariant)
             Spacer(Modifier.height(16.dp))
             Text(
-                text = stringResource(R.string.listening_mode),
-                style = MaterialTheme.typography.labelMedium,
+                text = stringResource(R.string.listening_mode).uppercase(),
+                style = MaterialTheme.typography.labelSmall,
                 color = scheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(10.dp))
@@ -290,8 +297,8 @@ private fun BatteryColumn(
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(8.dp))

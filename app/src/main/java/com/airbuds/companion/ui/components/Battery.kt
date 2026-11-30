@@ -46,8 +46,7 @@ import com.airbuds.companion.ui.theme.AccentRed
 
 fun batteryColor(level: Int): Color = when {
     level <= 10 -> AccentRed
-    level <= 20 -> AccentAmber
-    else -> AccentGreen
+    else -> AccentAmber
 }
 
 /**

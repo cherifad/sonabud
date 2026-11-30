@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,12 +26,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,18 +46,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.airbuds.companion.R
 import com.airbuds.companion.model.AncMode
 import com.airbuds.companion.ui.components.AncSelector
-import com.airbuds.companion.ui.components.BatteryRow
 import com.airbuds.companion.ui.components.BudsIllustration
-import com.airbuds.companion.ui.theme.AccentAmber
-import com.airbuds.companion.ui.theme.AccentGreen
-import com.airbuds.companion.ui.theme.AccentRed
+import com.airbuds.companion.ui.theme.Amber
+import com.airbuds.companion.ui.theme.BatteryFigure
+import com.airbuds.companion.ui.theme.InstrumentSerif
+import com.airbuds.companion.ui.theme.Success
 
+/**
+ * Editorial home screen: warm canvas, one product hero, battery numerals and a
+ * single dominant noise-control block. Cards are avoided; sections separate
+ * themselves with type and spacing.
+ */
 @Composable
 fun HomeScreen(
     state: BudsUiState,
@@ -83,14 +88,15 @@ fun HomeScreen(
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 22.dp),
     ) {
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         HomeHeader(
             state = state,
-            onPrimaryAction = onPrimaryAction,
             onOpenSettings = onOpenSettings,
         )
+        Spacer(Modifier.height(22.dp))
+        HeroPanel(state = state, onPrimaryAction = onPrimaryAction)
         state.visibleError?.let { error ->
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -105,46 +111,70 @@ fun HomeScreen(
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
-        HeroCard(state = state, onPrimaryAction = onPrimaryAction)
-        Spacer(Modifier.height(28.dp))
-        SectionTitle(stringResource(R.string.section_controls))
-        Spacer(Modifier.height(12.dp))
-        ControlsCard(state = state, onAncChange = onAncChange)
+        Spacer(Modifier.height(30.dp))
+        SectionHeader(stringResource(R.string.section_battery))
+        Spacer(Modifier.height(14.dp))
+        BatteryPanel(state = state, onRefresh = onRefresh)
+        Spacer(Modifier.height(32.dp))
+        SectionHeader(stringResource(R.string.noise_control_title))
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(
+                when {
+                    !state.connected -> R.string.anc_unavailable
+                    !state.ancAvailable -> R.string.anc_unavailable_connected
+                    else -> R.string.noise_control_subtitle
+                },
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(16.dp))
-        FeaturesCard(
+        AncSelector(
+            selected = state.anc,
+            onSelect = onAncChange,
+            enabled = state.connected,
+        )
+        Spacer(Modifier.height(34.dp))
+        SectionHeader(stringResource(R.string.features_title))
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(
+                when {
+                    !state.connected -> R.string.features_unavailable_disconnected
+                    state.featuresAvailable -> R.string.features_subtitle
+                    else -> R.string.features_unavailable
+                },
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        FeaturesPanel(
             state = state,
             onGameModeChange = onGameModeChange,
             onWindNoiseChange = onWindNoiseChange,
             onInEarDetectionChange = onInEarDetectionChange,
             onEqPresetChange = onEqPresetChange,
         )
-        Spacer(Modifier.height(28.dp))
-        SectionTitle(stringResource(R.string.section_battery))
-        Spacer(Modifier.height(12.dp))
-        BatteryCard(state = state)
-        if (state.connected && !state.battery.isKnown) {
-            TextButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = stringResource(R.string.battery_unavailable),
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-        }
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(30.dp))
         Button(
             onClick = onPrimaryAction,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp),
-            shape = RoundedCornerShape(18.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                .height(56.dp),
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
         ) {
             Text(
                 text = stringResource(
-                    if (state.connected) R.string.show_popup else R.string.connect_cta,
+                    if (state.connected) R.string.see_popup else R.string.connect_cta,
                 ),
                 style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
             )
         }
         if (state.connected) {
@@ -152,6 +182,7 @@ fun HomeScreen(
                 Text(
                     text = stringResource(R.string.connect_disconnect),
                     style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -163,37 +194,46 @@ fun HomeScreen(
                 Text(
                     text = stringResource(R.string.diagnostics_open),
                     style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(26.dp))
+    }
+}
+
+@Composable
+private fun Wordmark() {
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(
+            text = "sonabud",
+            style = MaterialTheme.typography.titleLarge.copy(
+                letterSpacing = (-0.7).sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Box(
+            Modifier
+                .padding(start = 3.dp, bottom = 3.dp)
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(Amber),
+        )
     }
 }
 
 @Composable
 private fun HomeHeader(
     state: BudsUiState,
-    onPrimaryAction: () -> Unit,
     onOpenSettings: (() -> Unit)? = null,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.home_title),
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = state.deviceName ?: stringResource(R.string.status_not_connected),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        ConnectionChip(
+        Wordmark()
+        Spacer(Modifier.weight(1f))
+        StatusPill(
             connected = state.connected,
             busy = state.busy,
-            onClick = onPrimaryAction,
         )
         if (onOpenSettings != null) {
             IconButton(onClick = onOpenSettings) {
@@ -207,46 +247,62 @@ private fun HomeHeader(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HeroCard(state: BudsUiState, onPrimaryAction: () -> Unit) {
+private fun HeroPanel(state: BudsUiState, onPrimaryAction: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Surface(
         onClick = onPrimaryAction,
         modifier = Modifier
             .fillMaxWidth()
-            .height(310.dp),
-        shape = RoundedCornerShape(32.dp),
-        color = scheme.surface,
-        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.65f)),
+            .height(340.dp),
+        shape = RoundedCornerShape(36.dp),
+        color = scheme.primaryContainer.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(scheme.primary.copy(alpha = 0.10f), scheme.surface),
+                        colors = listOf(
+                            scheme.primaryContainer.copy(alpha = 0.75f),
+                            scheme.surface,
+                        ),
                     ),
                 ),
         ) {
-            Column(Modifier.fillMaxSize().padding(22.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = state.deviceName ?: stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = state.chipName ?: stringResource(R.string.status_not_connected),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = scheme.onSurfaceVariant,
-                        )
-                    }
-                    ConnectionChip(
-                        connected = state.connected,
-                        busy = state.busy,
-                        onClick = onPrimaryAction,
+            // Warm ambient light behind the product.
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .size(240.dp)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Amber.copy(alpha = 0.22f),
+                                Color.Transparent,
+                            ),
+                        ),
+                        CircleShape,
+                    ),
+            )
+            Column(Modifier.fillMaxSize().padding(24.dp)) {
+                Text(
+                    text = state.deviceName ?: stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.displaySmall.copy(
+                        fontFamily = InstrumentSerif,
+                        fontWeight = FontWeight.Normal,
+                        letterSpacing = (-0.4).sp,
+                    ),
+                    color = scheme.onBackground,
+                )
+                if (state.connected) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = (state.chipName ?: stringResource(R.string.status_connected))
+                            .uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
                     )
                 }
                 Box(
@@ -266,7 +322,7 @@ private fun HeroCard(state: BudsUiState, onPrimaryAction: () -> Unit) {
                         text = stringResource(
                             if (state.connected) R.string.see_popup else R.string.connect_cta,
                         ),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelLarge,
                         color = scheme.primary,
                     )
                     Spacer(Modifier.weight(1f))
@@ -274,7 +330,7 @@ private fun HeroCard(state: BudsUiState, onPrimaryAction: () -> Unit) {
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = null,
                         tint = scheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -283,56 +339,122 @@ private fun HeroCard(state: BudsUiState, onPrimaryAction: () -> Unit) {
 }
 
 @Composable
-private fun ControlsCard(state: BudsUiState, onAncChange: (AncMode) -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-        ),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.noise_control_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = when {
-                        !state.connected -> stringResource(R.string.status_not_connected)
-                        state.ancAvailable -> stringResource(state.anc.labelRes())
-                        else -> stringResource(R.string.battery_unknown)
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            Spacer(Modifier.height(6.dp))
+private fun BatteryPanel(state: BudsUiState, onRefresh: () -> Unit) {
+    if (state.batteryLoading && !state.battery.isKnown) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(12.dp))
             Text(
-                text = stringResource(
-                    when {
-                        !state.connected -> R.string.anc_unavailable
-                        !state.ancAvailable -> R.string.anc_unavailable_connected
-                        else -> R.string.noise_control_subtitle
-                    },
-                ),
-                style = MaterialTheme.typography.bodySmall,
+                text = stringResource(R.string.battery_reading),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(16.dp))
-            AncSelector(
-                selected = state.anc,
-                onSelect = onAncChange,
-                enabled = state.connected,
+        }
+        return
+    }
+
+    val battery = state.battery
+    val hasRoles = battery.agentPercent != null || battery.partnerPercent != null
+    val left = if (hasRoles) battery.agentPercent else battery.leftPercent
+    val right = if (hasRoles) battery.partnerPercent else battery.rightPercent
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        BatteryColumn(
+            label = stringResource(
+                if (hasRoles) R.string.battery_earbud_one else R.string.battery_left_short,
+            ),
+            level = left,
+            modifier = Modifier.weight(1f),
+        )
+        BatteryColumn(
+            label = stringResource(
+                if (hasRoles) R.string.battery_earbud_two else R.string.battery_right_short,
+            ),
+            level = right,
+            modifier = Modifier.weight(1f),
+        )
+        BatteryColumn(
+            label = stringResource(R.string.battery_case),
+            level = battery.casePercent,
+            modifier = Modifier.weight(1f),
+        )
+    }
+    if (state.connected && !battery.isKnown) {
+        TextButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = stringResource(R.string.battery_unavailable),
+                style = MaterialTheme.typography.labelMedium,
             )
         }
     }
 }
 
 @Composable
-private fun FeaturesCard(
+private fun BatteryColumn(label: String, level: Int?, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val fraction = ((level ?: 0) / 100f).coerceIn(0f, 1f)
+    Column(modifier) {
+        Text(
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = level?.toString() ?: "—",
+                style = if (level != null) {
+                    BatteryFigure.copy(fontSize = 32.sp)
+                } else {
+                    MaterialTheme.typography.titleLarge
+                },
+                color = if (level != null) {
+                    scheme.onBackground
+                } else {
+                    scheme.onSurfaceVariant.copy(alpha = 0.55f)
+                },
+            )
+            if (level != null) {
+                Text(
+                    text = "%",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 3.dp, start = 1.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(scheme.outlineVariant),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(fraction)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(if (level == null) scheme.outline else Amber),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FeaturesPanel(
     state: BudsUiState,
     onGameModeChange: (Boolean) -> Unit,
     onWindNoiseChange: (Boolean) -> Unit,
@@ -344,61 +466,43 @@ private fun FeaturesCard(
     val presetCount = settings?.eqPresetCount
     val eqIndex = state.eqIndex
     var eqDialogVisible by remember { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
 
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-        ),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(20.dp)) {
-            Text(
-                text = stringResource(R.string.features_title),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(
-                    if (enabled) R.string.features_subtitle else R.string.features_unavailable,
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-            FeatureSwitchRow(
-                label = stringResource(R.string.feature_game_mode),
-                hint = stringResource(R.string.feature_game_mode_hint),
-                checked = settings?.gameMode == true,
-                enabled = enabled && settings != null,
-                onCheckedChange = onGameModeChange,
-            )
-            FeatureSwitchRow(
-                label = stringResource(R.string.feature_wind_noise),
-                hint = stringResource(R.string.feature_wind_noise_hint),
-                checked = settings?.windNoiseReduction == true,
-                enabled = enabled && settings != null,
-                onCheckedChange = onWindNoiseChange,
-            )
-            FeatureSwitchRow(
-                label = stringResource(R.string.feature_in_ear),
-                hint = stringResource(R.string.feature_in_ear_hint),
-                checked = settings?.inEarDetection == true,
-                enabled = enabled && settings != null,
-                onCheckedChange = onInEarDetectionChange,
-            )
-            FeatureValueRow(
-                label = stringResource(R.string.feature_eq),
-                value = if (enabled && presetCount != null && eqIndex != null) {
-                    stringResource(R.string.feature_eq_value, eqIndex, presetCount)
-                } else {
-                    stringResource(R.string.diagnostics_unknown)
-                },
-                enabled = enabled && presetCount != null && presetCount > 1,
-                onClick = { eqDialogVisible = true },
-            )
-        }
+    Column(Modifier.fillMaxWidth()) {
+        FeatureSwitchRow(
+            label = stringResource(R.string.feature_game_mode),
+            hint = stringResource(R.string.feature_game_mode_hint),
+            checked = settings?.gameMode == true,
+            enabled = enabled && settings != null,
+            onCheckedChange = onGameModeChange,
+        )
+        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.7f))
+        FeatureSwitchRow(
+            label = stringResource(R.string.feature_wind_noise),
+            hint = stringResource(R.string.feature_wind_noise_hint),
+            checked = settings?.windNoiseReduction == true,
+            enabled = enabled && settings != null,
+            onCheckedChange = onWindNoiseChange,
+        )
+        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.7f))
+        FeatureSwitchRow(
+            label = stringResource(R.string.feature_in_ear),
+            hint = stringResource(R.string.feature_in_ear_hint),
+            checked = settings?.inEarDetection == true,
+            enabled = enabled && settings != null,
+            onCheckedChange = onInEarDetectionChange,
+        )
+        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.7f))
+        FeatureValueRow(
+            label = stringResource(R.string.feature_eq),
+            value = if (enabled && presetCount != null && eqIndex != null) {
+                stringResource(R.string.feature_eq_value, eqIndex, presetCount)
+            } else {
+                stringResource(R.string.diagnostics_unknown)
+            },
+            enabled = enabled && presetCount != null && presetCount > 1,
+            onClick = { eqDialogVisible = true },
+        )
     }
 
     if (eqDialogVisible && presetCount != null) {
@@ -418,11 +522,7 @@ private fun FeaturesCard(
                                 }
                                 .padding(vertical = 12.dp),
                             style = MaterialTheme.typography.bodyLarge,
-                            color = if (index == eqIndex) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
+                            color = if (index == eqIndex) scheme.primary else scheme.onSurface,
                         )
                     }
                 }
@@ -447,7 +547,7 @@ private fun FeatureSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -473,10 +573,14 @@ private fun FeatureValueRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 12.dp),
+            .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
@@ -496,88 +600,19 @@ private fun FeatureValueRow(
 }
 
 @Composable
-private fun BatteryCard(state: BudsUiState) {
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-        ),
-    ) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-            if (state.batteryLoading && !state.battery.isKnown) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = stringResource(R.string.battery_reading),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-            val battery = state.battery
-            val hasSides = battery.leftPercent != null || battery.rightPercent != null
-            val hasRoles = battery.agentPercent != null || battery.partnerPercent != null
-            if (hasSides || !hasRoles) {
-                BatteryRow(
-                    label = stringResource(R.string.battery_left),
-                    level = battery.leftPercent,
-                    loading = state.batteryLoading,
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                BatteryRow(
-                    label = stringResource(R.string.battery_right),
-                    level = battery.rightPercent,
-                    loading = state.batteryLoading,
-                )
-            } else {
-                BatteryRow(
-                    label = stringResource(R.string.battery_earbud_one),
-                    level = battery.agentPercent,
-                    loading = state.batteryLoading,
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                BatteryRow(
-                    label = stringResource(R.string.battery_earbud_two),
-                    level = battery.partnerPercent,
-                    loading = state.batteryLoading,
-                )
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            BatteryRow(
-                label = stringResource(R.string.battery_case),
-                level = battery.casePercent,
-                loading = state.batteryLoading,
-            )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ConnectionChip(connected: Boolean, busy: Boolean, onClick: () -> Unit) {
+private fun StatusPill(connected: Boolean, busy: Boolean) {
+    val scheme = MaterialTheme.colorScheme
     val color = when {
-        busy -> AccentAmber
-        connected -> AccentGreen
-        else -> AccentRed
+        busy -> Amber
+        connected -> Success
+        else -> scheme.onSurfaceVariant
     }
     Surface(
-        onClick = onClick,
         shape = CircleShape,
-        color = color.copy(alpha = 0.12f),
+        color = color.copy(alpha = 0.10f),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -603,11 +638,11 @@ private fun ConnectionChip(connected: Boolean, busy: Boolean, onClick: () -> Uni
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+private fun SectionHeader(text: String) {
     Text(
-        text = text,
-        modifier = Modifier.padding(start = 4.dp),
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onBackground,
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        letterSpacing = 1.4.sp,
     )
 }
