@@ -189,7 +189,7 @@ fun DiagnosticsScreen(
                             ) {
                                 notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             }
-                            BudsOverlayService.start(context)
+                            BudsOverlayService.show(context)
                         }
                     },
                     onHideOverlay = { BudsOverlayService.stop(context) },

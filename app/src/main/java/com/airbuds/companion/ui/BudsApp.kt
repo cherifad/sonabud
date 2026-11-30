@@ -12,10 +12,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
-import android.bluetooth.BluetoothDevice
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.IntentFilter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -69,35 +65,6 @@ fun BudsApp() {
     val context = LocalContext.current
     val debuggable = remember(context) {
         (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-    }
-
-    val bluetoothReceiver = remember {
-        object : BroadcastReceiver() {
-            override fun onReceive(receiverContext: Context, intent: Intent) {
-                val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
-                    ?: return
-                when (intent.action) {
-                    BluetoothDevice.ACTION_ACL_CONNECTED ->
-                        budsViewModel.onDeviceConnected(device.address)
-                    BluetoothDevice.ACTION_ACL_DISCONNECTED ->
-                        budsViewModel.onDeviceDisconnected(device.address)
-                }
-            }
-        }
-    }
-
-    DisposableEffect(context) {
-        val filter = IntentFilter().apply {
-            addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
-            addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
-        }
-        ContextCompat.registerReceiver(
-            context,
-            bluetoothReceiver,
-            filter,
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
-        onDispose { runCatching { context.unregisterReceiver(bluetoothReceiver) } }
     }
 
     val onboardingPreferences = remember(context) { OnboardingPreferences(context) }

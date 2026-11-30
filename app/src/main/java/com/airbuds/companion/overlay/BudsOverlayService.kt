@@ -14,6 +14,10 @@ import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
 import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +36,7 @@ import com.airbuds.companion.domain.model.BudsConnection
 import com.airbuds.companion.model.AncMode
 import com.airbuds.companion.ui.BudsUiState
 import com.airbuds.companion.ui.OverlayPopupContent
+import com.airbuds.companion.session.BudsController
 import com.airbuds.companion.ui.theme.BudsTheme
 
 /**
@@ -43,6 +48,15 @@ import com.airbuds.companion.ui.theme.BudsTheme
  */
 class BudsOverlayService : Service() {
 
+    /**
+     * Keeps the session alive for the whole process.
+     *
+     * Android refuses to start a foreground service from the background, so
+     * this one is started while the app is in front and must be the owner that
+     * lets the session outlive the activity.
+     */
+    private val controller by lazy { BudsController.get(application) }
+
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private val windowManager: WindowManager
@@ -52,11 +66,14 @@ class BudsOverlayService : Service() {
 
     private var overlayView: ComposeView? = null
     private var autoHide: Runnable? = null
+    private var sessionJob: Job? = null
     private var lifecycleOwner: OverlayLifecycleOwner? = null
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        // Touching the controller is what starts the background session.
+        controller
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -78,11 +95,14 @@ class BudsOverlayService : Service() {
             return START_NOT_STICKY
         }
 
-        if (!OverlayPermission.canDraw(this) || !showOverlay()) {
-            stopSelf()
-            return START_NOT_STICKY
+        // Stay alive as long as the session is up: from here on the window can
+        // be shown from the background, which starting the service could not.
+        // Without the draw permission the service still keeps the session alive.
+        observeSession()
+        if (intent?.action == ACTION_SHOW && OverlayPermission.canDraw(this)) {
+            showOverlay()
+            scheduleAutoHide()
         }
-        scheduleAutoHide()
         return START_STICKY
     }
 
@@ -90,12 +110,27 @@ class BudsOverlayService : Service() {
 
     private fun scheduleAutoHide() {
         autoHide?.let { handler.removeCallbacks(it) }
-        val runnable = Runnable { stopSelf() }
+        val runnable = Runnable { removeOverlay() }
         autoHide = runnable
         handler.postDelayed(runnable, AUTO_HIDE_MS)
     }
 
+    /** Shows the card whenever the session asks for it, and dies with the session. */
+    private fun observeSession() {
+        sessionJob?.cancel()
+        sessionJob = CoroutineScope(Dispatchers.Main).launch {
+            // Keep running while the app exists: Android refuses to start a
+            // foreground service from the background, so this one is started
+            // from the foreground and must survive a disconnect to be able to
+            // show the card when the earbuds come back.
+            BudsStateHolder.state.collect { state ->
+                if (!state.connected) removeOverlay()
+            }
+        }
+    }
+
     override fun onDestroy() {
+        sessionJob?.cancel()
         autoHide?.let { handler.removeCallbacks(it) }
         removeOverlay()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -104,6 +139,7 @@ class BudsOverlayService : Service() {
 
     private fun showOverlay(): Boolean {
         if (overlayView != null) return true
+        Log.i(TAG, "adding overlay window")
 
         val owner = OverlayLifecycleOwner()
         val view = ComposeView(this).apply {
@@ -116,7 +152,7 @@ class BudsOverlayService : Service() {
                     OverlayPopupContent(
                         state = state,
                         onAncChange = { mode -> BudsStateHolder.onAncSelected?.invoke(mode) },
-                        onDismiss = { stopSelf() },
+                        onDismiss = { removeOverlay() },
                     )
                 }
             }
@@ -159,7 +195,7 @@ class BudsOverlayService : Service() {
     private fun removeOverlay() {
         val view = overlayView
         if (view != null && view.isAttachedToWindow) {
-            windowManager.removeView(view)
+            runCatching { windowManager.removeView(view) }
         }
         lifecycleOwner?.destroy()
         overlayView = null
@@ -204,11 +240,29 @@ class BudsOverlayService : Service() {
         private const val TAG = "BudsOverlayService"
         private const val CHANNEL_ID = "buds_overlay"
         private const val AUTO_HIDE_MS = 6_000L
+        private const val ACTION_SHOW = "com.airbuds.companion.action.SHOW_OVERLAY"
         private const val NOTIFICATION_ID = 41
 
+        /** Ensures the service is running (call from the foreground). */
         fun start(context: Context) {
             val intent = Intent(context, BudsOverlayService::class.java)
-            context.startForegroundService(intent)
+            runCatching { context.startForegroundService(intent) }
+                .onFailure { Log.w(TAG, "Overlay service refused to start", it) }
+        }
+
+        /** Asks the already-running service to show the card. */
+        fun show(context: Context) {
+            val intent = Intent(context, BudsOverlayService::class.java).setAction(ACTION_SHOW)
+            // An existing foreground service accepts startService; rewriting it
+            // as startForegroundService would count as a background start.
+            runCatching { context.startService(intent) }
+                .onFailure {
+                    Log.w(TAG, "Overlay show refused, retrying as foreground start", it)
+                    runCatching { context.startForegroundService(intent) }
+                        .onFailure { error ->
+                            Log.w(TAG, "Overlay service refused to show", error)
+                        }
+                }
         }
 
         fun stop(context: Context) {

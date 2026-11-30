@@ -36,6 +36,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Android BLE transport for the Airoha RACE service.
@@ -130,6 +131,45 @@ class GattTransport(
                 )
             }
     }
+
+    /**
+     * Audio devices the phone is actually connected to.
+     *
+     * `BluetoothManager.getConnectedDevices` only proxies GATT on this platform
+     * ("Profile not supported: 2" for A2DP), so classic audio link state has to
+     * come from the profile proxies themselves.
+     */
+    @SuppressLint("MissingPermission")
+    suspend fun connectedAudioDevices(): List<BluetoothDevice> =
+        withTimeoutOrNull(PROFILE_PROXY_TIMEOUT_MS) {
+            listOf(BluetoothProfile.A2DP, BluetoothProfile.HEADSET)
+                .flatMap { profile -> connectedVia(profile) }
+                .distinctBy { it.address }
+        }.orEmpty()
+
+    @SuppressLint("MissingPermission")
+    private suspend fun connectedVia(profile: Int): List<BluetoothDevice> =
+        suspendCancellableCoroutine { continuation ->
+            val adapter = runCatching { adapter() }.getOrNull()
+            if (adapter == null || !adapter.isEnabled) {
+                if (continuation.isActive) continuation.resume(emptyList())
+                return@suspendCancellableCoroutine
+            }
+            val listener = object : BluetoothProfile.ServiceListener {
+                override fun onServiceConnected(serviceProfile: Int, proxy: BluetoothProfile) {
+                    val devices = runCatching { proxy.connectedDevices }.getOrDefault(emptyList())
+                    runCatching { adapter.closeProfileProxy(serviceProfile, proxy) }
+                    if (continuation.isActive) continuation.resume(devices)
+                }
+
+                override fun onServiceDisconnected(serviceProfile: Int) {
+                    if (continuation.isActive) continuation.resume(emptyList())
+                }
+            }
+            val requested = runCatching { adapter.getProfileProxy(appContext, listener, profile) }
+                .getOrDefault(false)
+            if (!requested && continuation.isActive) continuation.resume(emptyList())
+        }
 
     /** True when the Bluetooth adapter exists and is enabled. */
     fun isBluetoothEnabled(): Boolean =
@@ -588,6 +628,7 @@ class GattTransport(
     }
 
     companion object {
+        private const val PROFILE_PROXY_TIMEOUT_MS = 1_500L
         const val DEFAULT_SCAN_TIMEOUT_MS = 10_000L
         const val DEFAULT_CONNECT_TIMEOUT_MS = 8_000L
         const val WRITE_TIMEOUT_MS = 5_000L
