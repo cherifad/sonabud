@@ -87,9 +87,13 @@ class BudsSession(private val executor: RaceCommandExecutor) {
         info: RaceDeviceInfo,
         agentIsRight: Boolean? = null,
     ): BudsBattery {
-        // YFY firmware reports battery through the 0x0D stream; the polling
-        // commands are not implemented and would only time out on every refresh.
-        if (preferYfyAnc == true) return BudsBattery.Unknown
+        // YFY firmware streams levels, but it also answers 0x0CD6 per audio
+        // channel; polling keeps the card usable while the buds are idle.
+        if (preferYfyAnc == true) {
+            val left = readPercent("left") { batteryReader.readChannel(0) }
+            val right = readPercent("right") { batteryReader.readChannel(1) }
+            return BudsBattery(leftPercent = left, rightPercent = right)
+        }
         val agent = readPercent("agent") { batteryReader.readLocal() }
         val partner = info.peerId?.let { peerId ->
             readPercent("partner") { batteryReader.readPartner(peerId) }
@@ -175,6 +179,10 @@ class BudsSession(private val executor: RaceCommandExecutor) {
             null
         }
     }
+
+    /** Cheap liveness check: the firmware always answers the settings read. */
+    suspend fun isLinkAlive(): Boolean =
+        runCatching { yfySettingsController.read() }.getOrNull() != null
 
     /** Reads the vendor settings snapshot; null when the firmware has none. */
     suspend fun readSettings(): YfySettingsSnapshot? =

@@ -27,13 +27,24 @@ data class EarbudBattery(val percent: Int?) {
 class RaceBatteryReader(private val executor: RaceCommandExecutor) {
 
     /** Reads the agent (local earbud) level. */
-    suspend fun readLocal(): EarbudBattery {
+    suspend fun readLocal(): EarbudBattery = readChannel(AGENT_REQUEST)
+
+    /**
+     * Reads one audio channel (`0` left, `1` right).
+     *
+     * The firmware answers with a one-byte acknowledgement first and then the
+     * real `status, channel, level` frame, so the request waits for a payload
+     * long enough to parse instead of taking the acknowledgement.
+     */
+    suspend fun readChannel(channel: Int): EarbudBattery {
+        require(channel in 0..MAX_CHANNEL) { "Channel must be 0 or 1: $channel" }
         val response = executor.execute(
             RaceFrame(
                 type = RaceType.Request,
                 commandId = RaceIds.TWS_GET_BATTERY,
-                payload = byteArrayOf(AGENT_REQUEST.toByte()),
+                payload = byteArrayOf(channel.toByte()),
             ),
+            accept = { it.payload.size >= BATTERY_PAYLOAD_SIZE },
         )
         return parseBatteryResponse(response)
     }
@@ -67,6 +78,7 @@ class RaceBatteryReader(private val executor: RaceCommandExecutor) {
     companion object {
         /** The 1562 layer sends `0` for the agent request. */
         const val AGENT_REQUEST = 0x00
+        const val MAX_CHANNEL = 1
 
         const val MAX_PERCENT = 100
         const val MAX_DESTINATION_ID = 0xFF
