@@ -24,15 +24,53 @@ class BudsSession(private val executor: RaceCommandExecutor) {
     private val initializer = RaceInitializer(executor)
     private val batteryReader = RaceBatteryReader(executor)
     private val ancController = RaceAncController(executor)
+    private val yfyAncController = YfyAncController(executor)
+
+    /**
+     * Which ANC dialect the connected firmware speaks. Null until the first
+     * attempt: vendor (`0x2100`) is tried first because the current AB157x /
+     * YueHu firmware does not implement the Airoha MMI ANC opcode.
+     */
+    @Volatile
+    private var preferYfyAnc: Boolean? = null
 
     suspend fun handshake(): BudsSnapshot {
         val info = initializer.initialize()
-        val agentIsRight = readAgentSide()
+        val yfy = runYfyHandshake(info)
+        val agentIsRight = if (yfy) null else readAgentSide()
         return BudsSnapshot(
             deviceInfo = info,
-            battery = readBattery(info, agentIsRight),
+            // YFY firmware pushes battery through the 0x0D stream instead of
+            // answering 0x0CD6, so polling would only log timeouts.
+            battery = if (yfy) BudsBattery.Unknown else readBattery(info, agentIsRight),
             agentIsRight = agentIsRight,
         )
+    }
+
+    /**
+     * Performs the vendor handshake that unlocks the `0x0D` status stream.
+     *
+     * Only attempted for families that are known to speak it: on legacy
+     * firmware each command would cost a timeout and a retry.
+     */
+    private suspend fun runYfyHandshake(info: RaceDeviceInfo): Boolean {
+        if (!info.chipName.startsWith(YFY_CHIP_PREFIX)) return false
+        return try {
+            executor.execute(YfyProtocol.checkDeviceFrame())
+            val settings = executor.execute(YfyProtocol.getSettingsFrame())
+            if (!YfyProtocol.isSettingsPayload(settings.payload)) {
+                Log.w(TAG, "Vendor handshake answered without a settings array")
+                false
+            } else {
+                preferYfyAnc = true
+                true
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Vendor handshake failed", error)
+            false
+        }
     }
 
     suspend fun initialize(): RaceDeviceInfo = initializer.initialize()
@@ -48,6 +86,9 @@ class BudsSession(private val executor: RaceCommandExecutor) {
         info: RaceDeviceInfo,
         agentIsRight: Boolean? = null,
     ): BudsBattery {
+        // YFY firmware reports battery through the 0x0D stream; the polling
+        // commands are not implemented and would only time out on every refresh.
+        if (preferYfyAnc == true) return BudsBattery.Unknown
         val agent = readPercent("agent") { batteryReader.readLocal() }
         val partner = info.peerId?.let { peerId ->
             readPercent("partner") { batteryReader.readPartner(peerId) }
@@ -103,9 +144,28 @@ class BudsSession(private val executor: RaceCommandExecutor) {
             null
         }
 
-    /** Reads the ANC filter and gain; null when the firmware does not answer. */
-    suspend fun readAncState(): AncState? =
-        try {
+    /**
+     * Reads the ANC mode/filter; null when the firmware does not answer.
+     *
+     * The vendor dialect is tried first and the choice is cached per session so
+     * a legacy device only pays the probe once.
+     */
+    suspend fun readAncState(): AncState? {
+        if (preferYfyAnc != false) {
+            try {
+                val state = yfyAncController.readState()
+                if (state != null) {
+                    preferYfyAnc = true
+                    return state
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                preferYfyAnc = false
+                Log.w(TAG, "Vendor ANC read failed, using Airoha MMI", error)
+            }
+        }
+        return try {
             ancController.readState()
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -113,13 +173,29 @@ class BudsSession(private val executor: RaceCommandExecutor) {
             Log.w(TAG, "ANC state read failed", error)
             null
         }
+    }
 
     /** Applies a listening mode; throws when the firmware rejects it. */
     suspend fun setAnc(mode: AncMode) {
+        if (preferYfyAnc != false) {
+            try {
+                yfyAncController.setMode(mode)
+                preferYfyAnc = true
+                return
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                preferYfyAnc = false
+                Log.w(TAG, "Vendor ANC write failed, using Airoha MMI", error)
+            }
+        }
         ancController.setMode(mode)
     }
 
     private companion object {
         const val TAG = "BudsSession"
+
+        /** Chip names whose firmware uses the vendor settings channel. */
+        const val YFY_CHIP_PREFIX = "AB157"
     }
 }
