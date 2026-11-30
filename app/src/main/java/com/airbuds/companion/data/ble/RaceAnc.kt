@@ -15,9 +15,11 @@ class RaceAncException(message: String) : Exception(message)
 data class AncState(
     val filter: Int,
     val gainHundredths: Int,
+    /** Mode reported by a vendor (`0x2100`) answer; overrides the filter guess. */
+    val knownMode: AncMode? = null,
 ) {
     val mode: AncMode?
-        get() = when (filter) {
+        get() = knownMode ?: when (filter) {
             0 -> AncMode.Off
             in 1..4 -> AncMode.NoiseCancelling
             in 9..11 -> AncMode.Transparency
