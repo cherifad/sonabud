@@ -210,7 +210,13 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     @SuppressLint("MissingPermission")
-    fun connect(device: BluetoothDevice) {
+    fun connect(device: BluetoothDevice) = connect(device, silent = false)
+
+    /**
+     * @param silent automatic attempt: a failure returns to "Not connected"
+     * instead of surfacing an error the user did not ask for.
+     */
+    fun connect(device: BluetoothDevice, silent: Boolean) {
         stopScan()
         userDisconnected = false
         connectJob?.cancel()
@@ -285,7 +291,11 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
                 if (gattUnsupported || error.toBudsError() is BudsError.UnsupportedDevice) {
                     memory.markUnsupported(device.address)
                 }
-                repository.markFailed(device.address, error)
+                if (silent) {
+                    repository.detach()
+                } else {
+                    repository.markFailed(device.address, error)
+                }
             }
         }
     }
@@ -342,11 +352,18 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
         // connected" would undo a deliberate "forget".
         val remembered = memory.lastAddress ?: return
         val connected = gatt.connectedDevices().map { it.device }
-        val target = connected.firstOrNull { it.address == remembered }
+        val attached = connected.firstOrNull { it.address == remembered }
+        if (attached == null) {
+            // The phone does not see the earbuds: they are off or asleep, and
+            // hammering them only makes the UI flash "Connecting…".
+            Log.d(TAG, "Earbuds are not reachable, waiting for the system")
+            return
+        }
+        val target = attached
             ?: gatt.remoteDevice(remembered)
             ?: return
         Log.i(TAG, "Auto-reconnect to ${target.address}")
-        connect(target)
+        connect(target, silent = true)
     }
 
     /** Retries the last address after a failed connection. */
@@ -444,7 +461,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
         if (address != memory.lastAddress) return
         if (_uiState.value.connected || _uiState.value.busy) return
         Log.i(TAG, "System link up, attaching to $address")
-        gatt.remoteDevice(address)?.let { connect(it) }
+        gatt.remoteDevice(address)?.let { connect(it, silent = true) }
     }
 
     /** The phone dropped the earbuds; drop the control channel with them. */
@@ -537,7 +554,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
                     if (!userDisconnected) {
                         memory.lastAddress
                             ?.let { address -> gatt.remoteDevice(address) }
-                            ?.let { device -> connect(device) }
+                            ?.let { device -> connect(device, silent = true) }
                     }
                     break
                 }
