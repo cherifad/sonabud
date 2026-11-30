@@ -107,6 +107,22 @@ class BudsController private constructor(private val app: Application) {
         }
         BudsStateHolder.onAncSelected = { mode -> setAnc(mode) }
 
+        // The transport knows the instant a socket dies; waiting for the next
+        // battery poll made the "Connected" badge linger for several seconds.
+        scope.launch {
+            combine(gatt.state, spp.state) { gattState, sppState ->
+                if (active.delegate === spp) sppState else gattState
+            }.collect { state ->
+                if (state is GattState.Disconnected &&
+                    _uiState.value.connected &&
+                    !userDisconnected
+                ) {
+                    Log.i(TAG, "Transport reported the link lost")
+                    repository.detach()
+                }
+            }
+        }
+
         registerLinkReceiver()
         // The session is process-wide: try to attach right away and keep
         // watching, whether or not a screen exists.
