@@ -29,9 +29,25 @@ object BlePermissions {
             emptyArray()
         }
 
+    /**
+     * Android 13+ notification permission.
+     *
+     * Not required for the session, but the overlay's foreground service shows
+     * its card notification: without it Android hides that notification.
+     */
+    val notifications: Array<String>
+        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            emptyArray()
+        }
+
     fun hasScanPermissions(context: Context): Boolean = allGranted(context, scan)
 
     fun hasConnectPermissions(context: Context): Boolean = allGranted(context, connect)
+
+    fun hasNotificationPermission(context: Context): Boolean =
+        allGranted(context, notifications)
 
     private fun allGranted(context: Context, permissions: Array<String>): Boolean =
         permissions.all {

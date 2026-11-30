@@ -134,7 +134,9 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                                 if (granted) {
                                     step = OnboardingStep.Ready
                                 } else {
-                                    permissionLauncher.launch(BlePermissions.scan)
+                                    permissionLauncher.launch(
+                                        BlePermissions.scan + BlePermissions.notifications,
+                                    )
                                 }
                             },
                             modifier = Modifier
@@ -225,6 +227,15 @@ private fun PermissionsStep(granted: Boolean, denied: Boolean) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
     )
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = stringResource(R.string.onboarding_permissions_notifications),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
     Spacer(Modifier.height(18.dp))
     Text(
         text = stringResource(
