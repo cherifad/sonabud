@@ -83,6 +83,13 @@ fun BudsApp() {
         return
     }
 
+    // Opening the case is the moment the card is expected, every time.
+    LaunchedEffect(showPopupOnConnect) {
+        budsViewModel.popupRequests.collect {
+            if (showPopupOnConnect && state.connected) popupVisible = true
+        }
+    }
+
     // Play the "case just opened" moment once, when the earbuds are ready.
     LaunchedEffect(state.connected, showPopupOnConnect) {
         if (state.connected && !autoShown && showPopupOnConnect) {

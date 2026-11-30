@@ -93,6 +93,8 @@ object YfyProtocol {
 
     private const val DEFAULT_PROJECT = 0x45
 
+    private const val LID_OPEN_MASK = 0x80
+
     /** Builds the "read all settings" request. */
     fun getSettingsFrame(): RaceFrame = RaceFrame(
         type = RaceType.Request,
@@ -164,6 +166,18 @@ object YfyProtocol {
     /** True when [payload] is a `0x0D` status push. */
     fun isStatusPayload(payload: ByteArray): Boolean =
         payload.isNotEmpty() && payload[0].toInt() and 0xFF == SUB_STATUS
+
+    /**
+     * Case-lid state carried by a `0x0D` `EVENT_LID` push, if any.
+     *
+     * The state bytes are `right, left, case, flags`; bit 7 of the flags byte is
+     * set while the lid is open (verified by opening and closing the case).
+     */
+    fun lidOpenFromStatus(payload: ByteArray): Boolean? {
+        if (!isStatusPayload(payload) || payload.size < 6) return null
+        if (payload[1].toInt() and 0xFF != EVENT_LID) return null
+        return payload[5].toInt() and LID_OPEN_MASK != 0
+    }
 
     /** Game-mode flag carried by a `0x0D` `EVENT_GAME_MODE` push, if any. */
     fun gameModeFromStatus(payload: ByteArray): Boolean? {

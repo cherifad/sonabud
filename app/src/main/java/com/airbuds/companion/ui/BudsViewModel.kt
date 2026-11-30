@@ -26,8 +26,11 @@ import com.airbuds.companion.model.AncMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -67,6 +70,13 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
     private var userDisconnected = false
     private var lastAutoAttemptAt = 0L
     private var batteryPollJob: Job? = null
+
+    /** One-shot events asking the UI to show the accessory card. */
+    private val _popupRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val popupRequests: SharedFlow<Unit> = _popupRequests.asSharedFlow()
+
+    @Volatile
+    private var lidOpen = false
 
     init {
         viewModelScope.launch {
@@ -328,6 +338,7 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
         gatt.close()
         spp.close()
         repository.detach()
+        lidOpen = false
         _uiState.update {
             it.copy(
                 deviceName = null,
@@ -500,6 +511,13 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
         // 0x2100/0x0D event 8 carries mode changes made with the earbud button.
         YfyProtocol.ancModeFromStatus(frame.payload)?.let { mode ->
             _uiState.update { it.copy(anc = mode, ancAvailable = true) }
+        }
+        // Opening the case is the moment the card is expected.
+        YfyProtocol.lidOpenFromStatus(frame.payload)?.let { open ->
+            if (open && !lidOpen) {
+                _popupRequests.tryEmit(Unit)
+            }
+            lidOpen = open
         }
         // Event 7 is the game-mode switch, also when pressed on the earbud.
         YfyProtocol.gameModeFromStatus(frame.payload)?.let { enabled ->

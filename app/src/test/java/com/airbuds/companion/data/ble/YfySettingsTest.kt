@@ -47,6 +47,21 @@ class YfySettingsTest {
     }
 
     @Test
+    fun `parses the lid push`() {
+        assertEquals(
+            true,
+            YfyProtocol.lidOpenFromStatus(byteArrayOf(0x0D, 0x06, 0xE4.toByte(), 0xE4.toByte(), 0x4C, 0x85.toByte())),
+        )
+        assertEquals(
+            false,
+            YfyProtocol.lidOpenFromStatus(byteArrayOf(0x0D, 0x06, 0xE4.toByte(), 0xE4.toByte(), 0x4C, 0x05)),
+        )
+        assertNull(
+            YfyProtocol.lidOpenFromStatus(byteArrayOf(0x0D, 0x08, 0x02)),
+        )
+    }
+
+    @Test
     fun `encodes the feature writes`() {
         assertEquals(
             "05 5A 08 00 00 21 0F 0B 00 00 01 00",
