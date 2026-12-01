@@ -28,6 +28,8 @@ import com.airbuds.companion.data.ble.ScannedDevice
 import com.airbuds.companion.data.ble.SppTransport
 import com.airbuds.companion.data.ble.YfyBatteryParser
 import com.airbuds.companion.data.ble.YfyProtocol
+import com.airbuds.companion.data.history.BatteryHistoryStore
+import com.airbuds.companion.data.history.BatterySample
 import com.airbuds.companion.data.preferences.DeviceMemory
 import com.airbuds.companion.data.repository.BudsRepository
 import com.airbuds.companion.data.repository.toBudsError
@@ -49,6 +51,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +84,7 @@ class BudsController private constructor(private val app: Application) {
     private val session = BudsSession(queue)
     private val repository = BudsRepository(session)
     private val memory = DeviceMemory(app)
+    private val history = BatteryHistoryStore(app)
 
     private val _uiState = MutableStateFlow(BudsUiState())
     val uiState: StateFlow<BudsUiState> = _uiState.asStateFlow()
@@ -100,6 +104,10 @@ class BudsController private constructor(private val app: Application) {
     /** Last time a battery read came back, used to refresh on foreground. */
     @Volatile
     private var lastBatteryRefreshAt = 0L
+
+    /** Last time a history sample was stored, so polls do not flood the log. */
+    @Volatile
+    private var lastHistorySampleAt = 0L
 
     /** Read from the transport callback, written from the main thread. */
     @Volatile
@@ -156,6 +164,14 @@ class BudsController private constructor(private val app: Application) {
                     Log.i(TAG, "Ready: $connection")
                     startBatteryLoading()
                     memory.markSupported(connection.address, _uiState.value.deviceName)
+                    // Load the stored curve before the first sample lands, and
+                    // seed the throttle so a reconnect does not duplicate the
+                    // last reading.
+                    val storedHistory = withContext(Dispatchers.IO) {
+                        history.samples(connection.address)
+                    }
+                    lastHistorySampleAt = storedHistory.lastOrNull()?.at ?: 0L
+                    _uiState.update { it.copy(batteryHistory = storedHistory) }
                     if (!_uiState.value.battery.isKnown) {
                         memory.cachedBattery(connection.address)?.let { cached ->
                             _uiState.update { state ->
@@ -216,6 +232,7 @@ class BudsController private constructor(private val app: Application) {
                         chipName = snapshot.deviceInfo.chipName,
                     )
                 }
+                recordBatterySample()
             }
         }
     }
@@ -791,6 +808,7 @@ class BudsController private constructor(private val app: Application) {
                 chipName = null,
                 battery = BudsBattery.Unknown,
                 batteryLoading = false,
+                batteryHistory = emptyList(),
                 caseUpdatedAt = null,
                 ancAvailable = false,
                 ancChangeRejected = false,
@@ -810,7 +828,11 @@ class BudsController private constructor(private val app: Application) {
 
     /** Forgets the remembered earbuds and drops the current link. */
     fun forgetDevice() {
-        memory.forget(lastAttemptAddress ?: memory.lastAddress)
+        val address = lastAttemptAddress ?: memory.lastAddress
+        memory.forget(address)
+        if (address != null) {
+            scope.launch(Dispatchers.IO) { history.clear(address) }
+        }
         disconnect()
         _uiState.update { it.copy(deviceName = null, chipName = null) }
     }
@@ -886,6 +908,7 @@ class BudsController private constructor(private val app: Application) {
                     consecutiveFailures = 0
                     everKnown = true
                     lastBatteryRefreshAt = System.currentTimeMillis()
+                    recordBatterySample()
                 } else {
                     consecutiveFailures++
                     // A level that used to work and now times out repeatedly
@@ -908,6 +931,41 @@ class BudsController private constructor(private val app: Application) {
             // Always settle: leaving the flag on would keep the placeholder up
             // even after a poll delivered values.
             _uiState.update { it.copy(batteryLoading = false) }
+        }
+    }
+
+    /**
+     * Stores a history point at most once a minute.
+     *
+     * The poll runs every five seconds and status events are frequent, so the
+     * throttle is what keeps the curve readable and the file small. The write
+     * is serialised off the main thread; the chart updates from the window the
+     * store returns.
+     */
+    private fun recordBatterySample() {
+        val state = _uiState.value
+        val ready = state.connection as? BudsConnection.Ready ?: return
+        val battery = state.battery
+        if (!battery.isKnown) return
+        val now = System.currentTimeMillis()
+        if (now - lastHistorySampleAt < HISTORY_SAMPLE_INTERVAL_MS) return
+        lastHistorySampleAt = now
+        val address = ready.address
+        val sample = BatterySample(
+            at = now,
+            left = battery.leftPercent,
+            right = battery.rightPercent,
+            case = battery.casePercent,
+        )
+        scope.launch(Dispatchers.IO) {
+            val stored = runCatching { history.add(address, sample) }
+                .onFailure { Log.w(TAG, "Battery history write failed", it) }
+                .getOrElse { return@launch }
+            _uiState.update { current ->
+                val stillConnected =
+                    (current.connection as? BudsConnection.Ready)?.address == address
+                if (stillConnected) current.copy(batteryHistory = stored) else current
+            }
         }
     }
 
@@ -983,6 +1041,7 @@ class BudsController private constructor(private val app: Application) {
                 caseUpdatedAt = caseAt,
             )
         }
+        recordBatterySample()
     }
 
     private fun stopScan() {
@@ -1021,6 +1080,9 @@ class BudsController private constructor(private val app: Application) {
 
         /** Consecutive empty reads before the poll treats the link as gone. */
         private const val MAX_BATTERY_FAILURES = 3
+
+        /** One history point per minute: 24 h fits in 1 440 readings. */
+        private const val HISTORY_SAMPLE_INTERVAL_MS = 60_000L
 
         /** How long the battery card shows a skeleton before falling back. */
         private const val BATTERY_LOADING_TIMEOUT_MS = 8_000L

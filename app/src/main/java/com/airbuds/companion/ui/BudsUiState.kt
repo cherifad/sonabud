@@ -2,6 +2,7 @@ package com.airbuds.companion.ui
 
 import com.airbuds.companion.data.ble.ScannedDevice
 import com.airbuds.companion.data.ble.YfySettingsSnapshot
+import com.airbuds.companion.data.history.BatterySample
 import com.airbuds.companion.data.preferences.RememberedDevice
 import com.airbuds.companion.domain.model.BudsBattery
 import com.airbuds.companion.domain.model.BudsConnection
@@ -20,6 +21,8 @@ data class BudsUiState(
     val deviceName: String? = null,
     val chipName: String? = null,
     val battery: BudsBattery = BudsBattery.Unknown,
+    /** Rolling 24 h of battery readings for the connected device. */
+    val batteryHistory: List<BatterySample> = emptyList(),
     /** When the firmware last reported the case level, null when unknown. */
     val caseUpdatedAt: Long? = null,
     val anc: AncMode = AncMode.NoiseCancelling,

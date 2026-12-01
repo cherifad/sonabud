@@ -60,6 +60,7 @@ import com.airbuds.companion.R
 import com.airbuds.companion.model.AncMode
 import com.airbuds.companion.ui.components.AncSelector
 import com.airbuds.companion.ui.components.BudsIllustration
+import com.airbuds.companion.ui.components.BatteryHistoryChart
 import com.airbuds.companion.ui.components.caseLastSeenNote
 import com.airbuds.companion.ui.components.rememberMinuteNow
 import com.airbuds.companion.ui.theme.Amber
@@ -434,6 +435,10 @@ private fun BatteryPanel(state: BudsUiState, onRefresh: () -> Unit) {
                 style = MaterialTheme.typography.labelMedium,
             )
         }
+    }
+    if (state.connected && state.batteryHistory.size >= 2) {
+        Spacer(Modifier.height(24.dp))
+        BatteryHistoryChart(samples = state.batteryHistory)
     }
 }
 
