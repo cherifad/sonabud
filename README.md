@@ -26,14 +26,17 @@ history and the noise-control block.
 
 ## Download
 
-Get `app-release.apk` from the
+Get `Sonabud-vX.Y.Z.apk` from the
 [latest release](https://github.com/cherifad/sonabud/releases/latest).
 
 - Android 8.0+ (`minSdk 26`).
+- **One universal APK**: it contains `arm64-v8a`, `armeabi-v7a`, `x86` and
+  `x86_64`, so the same file runs on phones, tablets and emulators.
 - Allow installs from this source once; the in-app updater uses the same
   signature, so later releases install over this one.
 - The APK is minified with R8 and signed in CI; the version comes from the tag
-  (`versionName = vX.Y.Z`, `versionCode = X * 10000 + Y * 100 + Z`).
+  (`versionName = vX.Y.Z`, `versionCode = X * 10000 + Y * 100 + Z`) and the
+  release notes come from [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Features
 

@@ -72,6 +72,48 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleRelease
 
+      - name: Stage the release APK
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/Sonabud-v${VERSION_NAME}.apk"
+
+      - name: Verify the APK is universal
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          apk="dist/Sonabud-v${VERSION_NAME}.apk"
+          # The card and Compose ship a small native helper, so assert that
+          # every ABI is present instead of assuming a pure-Java build.
+          abis=$(unzip -l "$apk" | grep -oE 'lib/[^/]+/' | sed 's#lib/##; s#/##' | sort -u | tr '\n' ' ')
+          echo "ABIs: $abis"
+          if [ -z "$abis" ]; then
+            echo "No native libraries: the APK is architecture-independent."
+            exit 0
+          fi
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            case " $abis " in
+              *" $abi "*) ;;
+              *) echo "::error::$apk is missing $abi"; exit 1 ;;
+            esac
+          done
+
+      - name: Extract release notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          python3 - "$GITHUB_REF_NAME" <<'PY'
+          import re
+          import sys
+
+          tag = sys.argv[1]
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          match = re.search(rf"^## {re.escape(tag)}\b.*?(?=^## v|\Z)", text, re.M | re.S)
+          body = match.group(0).strip() if match else ""
+          if not body:
+              body = f"Release {tag}. See CHANGELOG.md for the details."
+          open("release-notes.md", "w", encoding="utf-8").write(body + "\n")
+          print(body[:400])
+          PY
+
       - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
@@ -79,11 +121,13 @@ jobs:
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/app-release.apk
+            dist/*.apk
           if-no-files-found: error
 
       - name: Publish GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
-          files: app/build/outputs/apk/release/app-release.apk
+          name: Sonabud v${{ env.VERSION_NAME }}
+          body_path: release-notes.md
+          files: dist/Sonabud-v${{ env.VERSION_NAME }}.apk
