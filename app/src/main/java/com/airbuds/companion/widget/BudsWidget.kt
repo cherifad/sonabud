@@ -35,6 +35,7 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.text.FontFamily
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
@@ -48,7 +49,7 @@ import com.airbuds.companion.session.BudsController
 import com.airbuds.companion.ui.BudsUiState
 import com.airbuds.companion.ui.labelRes
 
-/** Action key carrying the target ANC mode from a widget chip. */
+/** Action key carrying the target ANC mode from a widget segment. */
 val ANC_MODE_KEY = ActionParameters.Key<String>("anc_mode")
 
 /** Applies a mode chosen from the widget. */
@@ -69,10 +70,11 @@ class AncActionCallback : ActionCallback {
 }
 
 /**
- * Home-screen card: device, levels, mode and direct ANC chips.
+ * Home-screen card in the app's editorial style: cream surface, outline,
+ * serif title, status pill and the same segmented control as the app.
  *
- * The widget is pushed from the controller's state flow, not polled, so it
- * costs nothing between battery/mode changes.
+ * The widget is pushed from the controller's state flow and observes it with
+ * collectAsState, so it recomposes without waiting for a new remote session.
  */
 class BudsWidget : GlanceAppWidget() {
 
@@ -80,8 +82,10 @@ class BudsWidget : GlanceAppWidget() {
         val labels = AncMode.entries.associateWith { context.getString(it.labelRes()) }
         val appName = context.getString(R.string.app_name)
         val openLabel = context.getString(R.string.widget_open)
-        val notConnected = context.getString(R.string.status_not_connected)
-        val connected = context.getString(R.string.status_connected)
+        val connectedLabel = context.getString(R.string.status_connected)
+        val notConnectedLabel = context.getString(R.string.status_not_connected)
+        val leftLabel = context.getString(R.string.battery_left_short)
+        val rightLabel = context.getString(R.string.battery_right_short)
         val caseLabel = context.getString(R.string.battery_case)
         val openIntent = Intent(context, MainActivity::class.java)
         provideContent {
@@ -91,8 +95,10 @@ class BudsWidget : GlanceAppWidget() {
                 labels = labels,
                 appName = appName,
                 openLabel = openLabel,
-                notConnected = notConnected,
-                connected = connected,
+                connectedLabel = connectedLabel,
+                notConnectedLabel = notConnectedLabel,
+                leftLabel = leftLabel,
+                rightLabel = rightLabel,
                 caseLabel = caseLabel,
                 openIntent = openIntent,
             )
@@ -110,8 +116,10 @@ private fun WidgetContent(
     labels: Map<AncMode, String>,
     appName: String,
     openLabel: String,
-    notConnected: String,
-    connected: String,
+    connectedLabel: String,
+    notConnectedLabel: String,
+    leftLabel: String,
+    rightLabel: String,
     caseLabel: String,
     openIntent: Intent,
 ) {
@@ -125,51 +133,46 @@ private fun WidgetContent(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
+            Text(
+                text = state.deviceName ?: appName,
                 modifier = GlanceModifier.defaultWeight(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = state.deviceName ?: appName,
-                    style = TextStyle(
-                        color = WidgetInk,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    maxLines = 1,
-                )
-                if (state.connected) {
-                    Spacer(GlanceModifier.width(6.dp))
-                    Text(
-                        text = "●",
-                        style = TextStyle(color = WidgetGreen, fontSize = 9.sp),
-                    )
-                    Spacer(GlanceModifier.width(4.dp))
-                    Text(
-                        text = connected,
-                        style = TextStyle(color = WidgetMuted, fontSize = 11.sp),
-                        maxLines = 1,
-                    )
-                }
-            }
-            Image(
-                provider = ImageProvider(R.drawable.ic_widget_buds),
-                contentDescription = null,
-                modifier = GlanceModifier.size(28.dp),
+                style = TextStyle(
+                    color = WidgetInk,
+                    fontSize = 20.sp,
+                    fontFamily = FontFamily("serif"),
+                    fontWeight = FontWeight.Normal,
+                ),
+                maxLines = 1,
             )
+            StatusPill(
+                label = if (state.connected) connectedLabel else notConnectedLabel,
+                connected = state.connected,
+            )
+            Spacer(GlanceModifier.width(6.dp))
+            Box(
+                modifier = GlanceModifier
+                    .size(32.dp)
+                    .background(WidgetSoft)
+                    .cornerRadius(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    provider = ImageProvider(R.drawable.ic_widget_buds),
+                    contentDescription = null,
+                    modifier = GlanceModifier.size(20.dp),
+                )
+            }
         }
 
         Spacer(GlanceModifier.height(6.dp))
 
         if (!state.connected) {
-            Text(
-                text = notConnected,
-                style = TextStyle(color = WidgetMuted, fontSize = 13.sp),
-            )
             Spacer(GlanceModifier.height(4.dp))
             Text(
                 text = openLabel,
-                modifier = GlanceModifier.clickable(actionStartActivity(openIntent)),
+                modifier = GlanceModifier
+                    .clickable(actionStartActivity(openIntent))
+                    .padding(vertical = 4.dp),
                 style = TextStyle(
                     color = WidgetAccent,
                     fontSize = 13.sp,
@@ -184,12 +187,12 @@ private fun WidgetContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Battery(
-                label = "L",
+                label = leftLabel,
                 level = state.battery.displayLeftPercent,
                 modifier = GlanceModifier.defaultWeight(),
             )
             Battery(
-                label = "R",
+                label = rightLabel,
                 level = state.battery.displayRightPercent,
                 modifier = GlanceModifier.defaultWeight(),
             )
@@ -205,12 +208,15 @@ private fun WidgetContent(
         val mode = state.anc.takeIf { state.ancAvailable }
         if (mode != null) {
             Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .background(WidgetTrack)
+                    .cornerRadius(16.dp)
+                    .padding(3.dp),
             ) {
                 AncMode.entries.forEachIndexed { index, item ->
-                    if (index > 0) Spacer(GlanceModifier.width(6.dp))
-                    AncChip(
+                    if (index > 0) Spacer(GlanceModifier.width(3.dp))
+                    AncSegment(
                         mode = item,
                         label = labels[item] ?: item.name,
                         selected = item == mode,
@@ -223,17 +229,42 @@ private fun WidgetContent(
 }
 
 @Composable
+private fun StatusPill(label: String, connected: Boolean) {
+    Row(
+        modifier = GlanceModifier
+            .background(if (connected) WidgetStatusBg else WidgetTrack)
+            .cornerRadius(20.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = GlanceModifier
+                .size(6.dp)
+                .background(if (connected) WidgetGreen else WidgetMuted)
+                .cornerRadius(3.dp),
+        ) {}
+        Spacer(GlanceModifier.width(4.dp))
+        Text(
+            text = label,
+            style = TextStyle(color = WidgetInk, fontSize = 10.sp),
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
 private fun Battery(label: String, level: Int?, modifier: GlanceModifier) {
     Column(modifier) {
         Text(
             text = label.uppercase(),
-            style = TextStyle(color = WidgetMuted, fontSize = 10.sp),
+            style = TextStyle(color = WidgetMuted, fontSize = 9.sp),
+            maxLines = 1,
         )
         Text(
             text = level?.let { "$it%" } ?: "—",
             style = TextStyle(
                 color = batteryColor(level),
-                fontSize = 16.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
             ),
         )
@@ -241,7 +272,7 @@ private fun Battery(label: String, level: Int?, modifier: GlanceModifier) {
 }
 
 @Composable
-private fun AncChip(
+private fun AncSegment(
     mode: AncMode,
     label: String,
     selected: Boolean,
@@ -249,22 +280,22 @@ private fun AncChip(
 ) {
     Box(
         modifier = modifier
-            .background(if (selected) WidgetAccent else WidgetChip)
-            .cornerRadius(12.dp)
+            .height(40.dp)
+            .background(if (selected) WidgetSurface else WidgetTrack)
+            .cornerRadius(13.dp)
             .clickable(
                 actionRunCallback<AncActionCallback>(
                     actionParametersOf(ANC_MODE_KEY to mode.name),
                 ),
-            )
-            .height(44.dp),
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             modifier = GlanceModifier.fillMaxWidth().padding(horizontal = 4.dp),
             style = TextStyle(
-                color = if (selected) WidgetOnAccent else WidgetMuted,
-                fontSize = 12.sp,
+                color = if (selected) WidgetInk else WidgetMuted,
+                fontSize = 11.sp,
                 textAlign = TextAlign.Center,
             ),
             maxLines = 2,
@@ -279,12 +310,14 @@ private fun batteryColor(level: Int?): ColorProvider = when {
     else -> WidgetGreen
 }
 
-// Fixed brand palette: the widget is a physical card, not a themed screen.
+// App palette: cream surfaces, warm ink and the same accent/success colours.
 private val WidgetInk = ColorProvider(Color(0xFF201B15))
 private val WidgetMuted = ColorProvider(Color(0xFF6B6154))
 private val WidgetAccent = ColorProvider(Color(0xFFA85E17))
-private val WidgetOnAccent = ColorProvider(Color(0xFFFFF8EE))
-private val WidgetChip = ColorProvider(Color(0xCCFFFFFF))
+private val WidgetSurface = ColorProvider(Color(0xFFFFFCF7))
+private val WidgetTrack = ColorProvider(Color(0xFFEDE6DA))
+private val WidgetSoft = ColorProvider(Color(0xFFF6DDBE))
+private val WidgetStatusBg = ColorProvider(Color(0xFFE3E8DC))
 private val WidgetGreen = ColorProvider(Color(0xFF4E7A4B))
 private val WidgetAmber = ColorProvider(Color(0xFFD98324))
 private val WidgetRed = ColorProvider(Color(0xFFB3412E))
