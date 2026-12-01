@@ -38,7 +38,6 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontFamily
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
-import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.airbuds.companion.MainActivity
@@ -208,20 +207,32 @@ private fun WidgetContent(
         val mode = state.anc.takeIf { state.ancAvailable }
         if (mode != null) {
             Row(
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .background(WidgetTrack)
-                    .cornerRadius(16.dp)
-                    .padding(3.dp),
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                AncMode.entries.forEachIndexed { index, item ->
-                    if (index > 0) Spacer(GlanceModifier.width(3.dp))
-                    AncSegment(
-                        mode = item,
-                        label = labels[item] ?: item.name,
-                        selected = item == mode,
-                        modifier = GlanceModifier.defaultWeight(),
-                    )
+                Text(
+                    text = labels[mode] ?: mode.name,
+                    modifier = GlanceModifier.defaultWeight(),
+                    style = TextStyle(
+                        color = WidgetAccent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    maxLines = 2,
+                )
+                Row(
+                    modifier = GlanceModifier
+                        .background(WidgetTrack)
+                        .cornerRadius(14.dp)
+                        .padding(3.dp),
+                ) {
+                    AncMode.entries.forEach { item ->
+                        ModeIcon(
+                            mode = item,
+                            label = labels[item] ?: item.name,
+                            selected = item == mode,
+                        )
+                    }
                 }
             }
         }
@@ -272,17 +283,12 @@ private fun Battery(label: String, level: Int?, modifier: GlanceModifier) {
 }
 
 @Composable
-private fun AncSegment(
-    mode: AncMode,
-    label: String,
-    selected: Boolean,
-    modifier: GlanceModifier,
-) {
+private fun ModeIcon(mode: AncMode, label: String, selected: Boolean) {
     Box(
-        modifier = modifier
-            .height(40.dp)
+        modifier = GlanceModifier
+            .size(42.dp)
             .background(if (selected) WidgetSurface else WidgetTrack)
-            .cornerRadius(13.dp)
+            .cornerRadius(11.dp)
             .clickable(
                 actionRunCallback<AncActionCallback>(
                     actionParametersOf(ANC_MODE_KEY to mode.name),
@@ -290,17 +296,19 @@ private fun AncSegment(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            modifier = GlanceModifier.fillMaxWidth().padding(horizontal = 4.dp),
-            style = TextStyle(
-                color = if (selected) WidgetInk else WidgetMuted,
-                fontSize = 11.sp,
-                textAlign = TextAlign.Center,
-            ),
-            maxLines = 2,
+        Image(
+            provider = ImageProvider(mode.iconRes()),
+            contentDescription = label,
+            modifier = GlanceModifier.size(22.dp),
         )
     }
+}
+
+private fun AncMode.iconRes(): Int = when (this) {
+    AncMode.NoiseCancelling -> R.drawable.ic_mode_anc
+    AncMode.Transparency -> R.drawable.ic_mode_transparency
+    AncMode.Adaptive -> R.drawable.ic_mode_adaptive
+    AncMode.Off -> R.drawable.ic_mode_off
 }
 
 private fun batteryColor(level: Int?): ColorProvider = when {
