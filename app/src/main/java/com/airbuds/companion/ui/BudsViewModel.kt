@@ -57,6 +57,13 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setInEarDetection(enabled: Boolean) = controller.setInEarDetection(enabled)
 
+    fun setAncFilter(filter: Int) = controller.setAncFilter(filter)
+
+    fun setHeadTracking(mode: Int) = controller.setHeadTracking(mode)
+
+    fun setConversationAwareness(enabled: Boolean) =
+        controller.setConversationAwareness(enabled)
+
     fun setEqPreset(index: Int) = controller.setEqPreset(index)
 
     fun forgetDevice() = controller.forgetDevice()

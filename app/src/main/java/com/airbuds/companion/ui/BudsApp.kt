@@ -178,6 +178,9 @@ fun BudsApp() {
             onGameModeChange = budsViewModel::setGameMode,
             onWindNoiseChange = budsViewModel::setWindNoiseReduction,
             onInEarDetectionChange = budsViewModel::setInEarDetection,
+            onAncFilterChange = budsViewModel::setAncFilter,
+            onHeadTrackingChange = budsViewModel::setHeadTracking,
+            onConversationAwarenessChange = budsViewModel::setConversationAwareness,
             onEqPresetChange = budsViewModel::setEqPreset,
             onDisconnect = {
                 popupVisible = false

@@ -675,6 +675,27 @@ class BudsController private constructor(private val app: Application) {
         action = { session.setInEarDetection(enabled) },
     )
 
+    fun setAncFilter(filter: Int) = updateSetting(
+        optimistic = { state ->
+            state.copy(settings = state.settings?.copy(ancFilter = filter))
+        },
+        action = { session.setAncFilter(filter) },
+    )
+
+    fun setHeadTracking(mode: Int) = updateSetting(
+        optimistic = { state ->
+            state.copy(settings = state.settings?.copy(headTracking = mode))
+        },
+        action = { session.setHeadTracking(mode) },
+    )
+
+    fun setConversationAwareness(enabled: Boolean) = updateSetting(
+        optimistic = { state ->
+            state.copy(settings = state.settings?.copy(conversationAwareness = enabled))
+        },
+        action = { session.setConversationAwareness(enabled) },
+    )
+
     fun setEqPreset(index: Int) {
         val before = _uiState.value.eqIndex
         _uiState.update { it.copy(eqIndex = index, error = null) }

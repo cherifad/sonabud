@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -79,6 +80,9 @@ fun HomeScreen(
     onGameModeChange: (Boolean) -> Unit = {},
     onWindNoiseChange: (Boolean) -> Unit = {},
     onInEarDetectionChange: (Boolean) -> Unit = {},
+    onAncFilterChange: (Int) -> Unit = {},
+    onHeadTrackingChange: (Int) -> Unit = {},
+    onConversationAwarenessChange: (Boolean) -> Unit = {},
     onEqPresetChange: (Int) -> Unit = {},
     onDisconnect: () -> Unit,
     onRefresh: () -> Unit,
@@ -171,6 +175,9 @@ fun HomeScreen(
             onGameModeChange = onGameModeChange,
             onWindNoiseChange = onWindNoiseChange,
             onInEarDetectionChange = onInEarDetectionChange,
+            onAncFilterChange = onAncFilterChange,
+            onHeadTrackingChange = onHeadTrackingChange,
+            onConversationAwarenessChange = onConversationAwarenessChange,
             onEqPresetChange = onEqPresetChange,
         )
         Spacer(Modifier.height(30.dp))
@@ -504,13 +511,26 @@ private fun FeaturesPanel(
     onGameModeChange: (Boolean) -> Unit,
     onWindNoiseChange: (Boolean) -> Unit,
     onInEarDetectionChange: (Boolean) -> Unit,
+    onAncFilterChange: (Int) -> Unit,
+    onHeadTrackingChange: (Int) -> Unit,
+    onConversationAwarenessChange: (Boolean) -> Unit,
     onEqPresetChange: (Int) -> Unit,
 ) {
     val settings = state.settings
     val enabled = state.featuresAvailable
     val presetCount = settings?.eqPresetCount
     val eqIndex = state.eqIndex
+    val eqNames = stringArrayResource(R.array.eq_preset_names)
+    val eqOptions = remember(presetCount, eqNames) {
+        presetCount?.let { count ->
+            (1..count).map { index ->
+                index to (eqNames.getOrNull(index - 1) ?: "Preset $index")
+            }
+        }.orEmpty()
+    }
     var eqDialogVisible by remember { mutableStateOf(false) }
+    var filterDialogVisible by remember { mutableStateOf(false) }
+    var headTrackingDialogVisible by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
 
     Column(Modifier.fillMaxWidth()) {
@@ -539,46 +559,143 @@ private fun FeaturesPanel(
         )
         HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.7f))
         FeatureValueRow(
+            label = stringResource(R.string.feature_anc_filter),
+            value = ancFilterLabel(settings?.ancFilter),
+            enabled = enabled && settings?.ancFilter != null,
+            hint = stringResource(R.string.feature_anc_filter_hint),
+            onClick = { filterDialogVisible = true },
+        )
+        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.7f))
+        FeatureValueRow(
+            label = stringResource(R.string.feature_head_tracking),
+            value = headTrackingLabel(settings?.headTracking),
+            enabled = enabled && settings?.headTracking != null,
+            hint = stringResource(R.string.feature_head_tracking_hint),
+            onClick = { headTrackingDialogVisible = true },
+        )
+        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.7f))
+        FeatureSwitchRow(
+            label = stringResource(R.string.feature_conversation_awareness),
+            hint = stringResource(R.string.feature_conversation_awareness_hint),
+            checked = settings?.conversationAwareness == true,
+            enabled = enabled && settings != null,
+            onCheckedChange = onConversationAwarenessChange,
+        )
+        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.7f))
+        FeatureValueRow(
             label = stringResource(R.string.feature_eq),
-            value = if (enabled && presetCount != null && eqIndex != null) {
-                stringResource(R.string.feature_eq_value, eqIndex, presetCount)
-            } else {
-                stringResource(R.string.diagnostics_unknown)
-            },
+            value = eqName(eqIndex, eqNames),
             enabled = enabled && presetCount != null && presetCount > 1,
             onClick = { eqDialogVisible = true },
         )
     }
 
-    if (eqDialogVisible && presetCount != null) {
-        AlertDialog(
-            onDismissRequest = { eqDialogVisible = false },
-            title = { Text(stringResource(R.string.feature_eq)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    (1..presetCount).forEach { index ->
-                        Text(
-                            text = stringResource(R.string.eq_preset_name, index),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    eqDialogVisible = false
-                                    onEqPresetChange(index)
-                                }
-                                .padding(vertical = 12.dp),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (index == eqIndex) scheme.primary else scheme.onSurface,
-                        )
-                    }
-                }
+    if (filterDialogVisible) {
+        FeatureChoiceDialog(
+            title = stringResource(R.string.feature_anc_filter),
+            options = listOf(
+                1 to stringResource(R.string.anc_filter_traffic),
+                2 to stringResource(R.string.anc_filter_original),
+                3 to stringResource(R.string.anc_filter_meditation),
+            ),
+            selected = settings?.ancFilter,
+            onSelect = {
+                filterDialogVisible = false
+                onAncFilterChange(it)
             },
-            confirmButton = {
-                TextButton(onClick = { eqDialogVisible = false }) {
-                    Text(stringResource(R.string.dialog_cancel))
-                }
-            },
+            onDismiss = { filterDialogVisible = false },
         )
     }
+
+    if (headTrackingDialogVisible) {
+        FeatureChoiceDialog(
+            title = stringResource(R.string.feature_head_tracking),
+            options = listOf(
+                1 to stringResource(R.string.head_tracking_off),
+                3 to stringResource(R.string.head_tracking_fixed),
+                2 to stringResource(R.string.head_tracking_tracked),
+            ),
+            selected = settings?.headTracking,
+            onSelect = {
+                headTrackingDialogVisible = false
+                onHeadTrackingChange(it)
+            },
+            onDismiss = { headTrackingDialogVisible = false },
+        )
+    }
+
+    if (eqDialogVisible && presetCount != null) {
+        FeatureChoiceDialog(
+            title = stringResource(R.string.feature_eq),
+            options = eqOptions,
+            selected = eqIndex,
+            onSelect = {
+                eqDialogVisible = false
+                onEqPresetChange(it)
+            },
+            onDismiss = { eqDialogVisible = false },
+        )
+    }
+}
+
+@Composable
+private fun ancFilterLabel(filter: Int?): String = when (filter) {
+    1 -> stringResource(R.string.anc_filter_traffic)
+    2 -> stringResource(R.string.anc_filter_original)
+    3 -> stringResource(R.string.anc_filter_meditation)
+    else -> stringResource(R.string.diagnostics_unknown)
+}
+
+@Composable
+private fun headTrackingLabel(mode: Int?): String = when (mode) {
+    1 -> stringResource(R.string.head_tracking_off)
+    3 -> stringResource(R.string.head_tracking_fixed)
+    2 -> stringResource(R.string.head_tracking_tracked)
+    else -> stringResource(R.string.diagnostics_unknown)
+}
+
+@Composable
+private fun eqName(index: Int?, names: Array<String>): String {
+    if (index == null) return stringResource(R.string.diagnostics_unknown)
+    return names.getOrNull(index - 1) ?: stringResource(R.string.eq_preset_name, index)
+}
+
+@Composable
+private fun FeatureChoiceDialog(
+    title: String,
+    options: List<Pair<Int, String>>,
+    selected: Int?,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                options.forEach { (value, label) ->
+                    Text(
+                        text = label,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(value) }
+                            .padding(vertical = 12.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (value == selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.dialog_cancel))
+            }
+        },
+    )
 }
 
 @Composable
@@ -613,6 +730,7 @@ private fun FeatureValueRow(
     value: String,
     enabled: Boolean,
     onClick: () -> Unit,
+    hint: String? = null,
 ) {
     Row(
         modifier = Modifier
@@ -621,11 +739,19 @@ private fun FeatureValueRow(
             .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (hint != null) {
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,

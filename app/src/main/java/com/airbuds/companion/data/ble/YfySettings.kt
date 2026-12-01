@@ -21,6 +21,9 @@ data class YfySettingsSnapshot(
     val ancMode: AncMode?,
     val ancFilter: Int?,
     val eqPresetCount: Int?,
+    /** 1 Off, 2 Tracked, 3 Fixed; null when the firmware does not expose it. */
+    val headTracking: Int? = null,
+    val conversationAwareness: Boolean = false,
 ) {
     companion object {
         /** Minimum payload size needed to read the wind-noise flag. */
@@ -39,10 +42,20 @@ data class YfySettingsSnapshot(
                 ancFilter = YfyProtocol.ancFilterFromSettings(payload),
                 eqPresetCount = (payload[YfySettings.PEQ].toInt() ushr 4)
                     .takeIf { it in 1..MAX_EQ_PRESETS },
+                headTracking = if (payload.size > YfySettings.HEAD_TRACKING) {
+                    (payload[YfySettings.HEAD_TRACKING].toInt() and 0xFF)
+                        .takeIf { it in HEAD_TRACKING_OFF..HEAD_TRACKING_FIXED }
+                } else {
+                    null
+                },
+                conversationAwareness = payload.size > YfySettings.CONVERSATION_AWARENESS &&
+                    (payload[YfySettings.CONVERSATION_AWARENESS].toInt() and 0xFF) == 1,
             )
         }
 
         private const val MAX_EQ_PRESETS = 15
+        private const val HEAD_TRACKING_OFF = 1
+        private const val HEAD_TRACKING_FIXED = 3
 
         private fun Byte.isOn(): Boolean = (toInt() and 0xFF) == 1
     }

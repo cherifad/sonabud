@@ -20,6 +20,12 @@ class YfySettingsController(private val executor: RaceCommandExecutor) {
 
     suspend fun setWindNoiseReduction(enabled: Boolean) = set(YfySettings.WIND_NOISE, enabled)
 
+    /** 1 traffic, 2 Original, 3 meditation. */
+    suspend fun setAncFilter(filter: Int) {
+        require(filter in 1..3) { "Unknown ANC filter: $filter" }
+        set(YfySettings.ANC_FILTER, filter)
+    }
+
     suspend fun setConversationAwareness(enabled: Boolean) =
         set(YfySettings.CONVERSATION_AWARENESS, enabled)
 

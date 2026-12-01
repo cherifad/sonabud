@@ -271,6 +271,21 @@ class BudsSession(private val executor: RaceCommandExecutor) {
         markVendorChannel()
     }
 
+    suspend fun setAncFilter(filter: Int) {
+        yfySettingsController.setAncFilter(filter)
+        markVendorChannel()
+    }
+
+    suspend fun setHeadTracking(mode: Int) {
+        yfySettingsController.setHeadTracking(mode)
+        markVendorChannel()
+    }
+
+    suspend fun setConversationAwareness(enabled: Boolean) {
+        yfySettingsController.setConversationAwareness(enabled)
+        markVendorChannel()
+    }
+
     /** Current EQ preset position, or null when the firmware does not answer. */
     suspend fun readEqIndex(): Int? =
         try {
