@@ -1,5 +1,6 @@
 package com.airbuds.companion.data.ble
 
+import android.util.Log
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
@@ -28,6 +29,21 @@ interface RaceCommandExecutor {
      */
     suspend fun execute(request: RaceFrame, accept: (RaceFrame) -> Boolean): RaceFrame =
         execute(request)
+
+    /**
+     * Executes [request] and waits for the first frame accepted by [accept].
+     *
+     * [acceptIndication] is for firmware that answers a request with an
+     * unsolicited-style indication (`0x5D`) instead of a response (`0x5B`).
+     * AB157x firmware does this for the TWS battery read: the real answer to
+     * `0x0CD6` arrives as an indication, so a queue that only completes on
+     * responses never sees a level.
+     */
+    suspend fun execute(
+        request: RaceFrame,
+        accept: (RaceFrame) -> Boolean,
+        acceptIndication: Boolean,
+    ): RaceFrame = execute(request, accept)
 }
 
 /**
@@ -38,7 +54,8 @@ interface RaceCommandExecutor {
  * [timeoutMillis]; after [maxAttempts] consecutive timeouts the command fails.
  *
  * [onFrame] is called by the transport (usually the GATT callback thread).
- * Indications are forwarded to [onIndication] and never complete a request.
+ * Indications are forwarded to [onIndication], except when the pending request
+ * explicitly opted into being completed by one.
  */
 class RaceCommandQueue(
     private val transport: RaceTransport,
@@ -55,17 +72,24 @@ class RaceCommandQueue(
     private class Pending(
         val deferred: CompletableDeferred<RaceFrame>,
         val accept: (RaceFrame) -> Boolean,
+        val acceptIndication: Boolean,
     )
 
     private val pending = ConcurrentHashMap<Int, Pending>()
 
     /** Sends [request] and returns the matching response, retrying on timeout. */
     override suspend fun execute(request: RaceFrame): RaceFrame =
-        execute(request) { true }
+        execute(request, accept = { true })
 
     override suspend fun execute(
         request: RaceFrame,
         accept: (RaceFrame) -> Boolean,
+    ): RaceFrame = execute(request, accept, acceptIndication = false)
+
+    override suspend fun execute(
+        request: RaceFrame,
+        accept: (RaceFrame) -> Boolean,
+        acceptIndication: Boolean,
     ): RaceFrame {
         require(request.type == RaceType.Request) {
             "Only request frames can be executed, got ${request.type}"
@@ -76,8 +100,9 @@ class RaceCommandQueue(
             while (attempts < maxAttempts) {
                 attempts++
                 val deferred = CompletableDeferred<RaceFrame>()
-                pending[request.commandId] = Pending(deferred, accept)
+                pending[request.commandId] = Pending(deferred, accept, acceptIndication)
                 try {
+                    RaceTrace.tx(request)
                     transport.write(RaceCodec.encode(request))
                     return@withLock withTimeout(timeoutMillis) { deferred.await() }
                 } catch (_: TimeoutCancellationException) {
@@ -94,6 +119,7 @@ class RaceCommandQueue(
 
     /** Feeds one decoded frame coming from the transport. */
     fun onFrame(frame: RaceFrame) {
+        RaceTrace.rx(frame)
         when (frame.type) {
             RaceType.Response -> {
                 // YFY firmware pushes its status stream as unsolicited
@@ -104,19 +130,55 @@ class RaceCommandQueue(
                     !YfyProtocol.isStatusPayload(frame.payload) &&
                     pendingRequest.accept(frame)
                 ) {
-                    pendingRequest.deferred.complete(frame)
+                    completeOrDrop(pendingRequest, frame)
                 } else {
                     onIndication(frame)
                 }
             }
 
-            RaceType.Indication -> onIndication(frame)
+            RaceType.Indication -> {
+                // Most indications are unsolicited pushes. A few firmware
+                // revisions answer a request with one (TWS battery on AB157x),
+                // so only the requests that asked for it may be completed by an
+                // indication.
+                val pendingRequest = pending[frame.commandId]
+                if (pendingRequest != null &&
+                    pendingRequest.acceptIndication &&
+                    !YfyProtocol.isStatusPayload(frame.payload) &&
+                    pendingRequest.accept(frame)
+                ) {
+                    completeOrDrop(pendingRequest, frame)
+                } else {
+                    onIndication(frame)
+                }
+            }
+
             RaceType.Request, RaceType.CommandNoResponse -> Unit
+        }
+    }
+
+    /**
+     * Completes the request unless a debug fault swallowed this answer.
+     *
+     * A swallowed answer is delivered as an indication so the request times out
+     * and retries, which is exactly what a lost firmware acknowledgement looks
+     * like on the wire.
+     */
+    private fun completeOrDrop(pendingRequest: Pending, frame: RaceFrame) {
+        if (DebugFaults.shouldDrop(frame.commandId)) {
+            Log.w(
+                TAG,
+                "Debug fault: dropped answer for 0x%04X".format(frame.commandId),
+            )
+            onIndication(frame)
+        } else {
+            pendingRequest.deferred.complete(frame)
         }
     }
 
     companion object {
         const val DEFAULT_TIMEOUT_MS = 1_000L
         const val DEFAULT_MAX_ATTEMPTS = 3
+        private const val TAG = "RaceCommandQueue"
     }
 }

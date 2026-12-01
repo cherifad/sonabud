@@ -45,6 +45,10 @@ class RaceBatteryReader(private val executor: RaceCommandExecutor) {
                 payload = byteArrayOf(channel.toByte()),
             ),
             accept = { it.payload.size >= BATTERY_PAYLOAD_SIZE },
+            // AB157x answers with an indication (`0x5D`) carrying
+            // `status, channel, level`; the firmware also sends a one-byte
+            // acknowledgement first, which `accept` rejects.
+            acceptIndication = true,
         )
         return parseBatteryResponse(response)
     }
@@ -71,6 +75,15 @@ class RaceBatteryReader(private val executor: RaceCommandExecutor) {
                 commandId = RaceIds.RELAY_PASS_TO_DST,
                 payload = payload,
             ),
+            // The relay answers with the two address bytes followed by the
+            // inner frame, and can arrive as an indication on AB157x. A short
+            // acknowledgement must not complete the request.
+            accept = { frame ->
+                frame.payload.size >= RELAY_ADDRESS_SIZE + RaceFrame.MIN_FRAME_SIZE &&
+                    (frame.payload[0].toInt() and 0xFF) ==
+                    RaceIds.DESTINATION_TYPE_AWSPEER
+            },
+            acceptIndication = true,
         )
         return parseRelayResponse(response, expectedPeerId = peerId)
     }

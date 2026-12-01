@@ -50,6 +50,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -58,6 +59,8 @@ import com.airbuds.companion.model.AncMode
 import com.airbuds.companion.ui.components.AncSelector
 import com.airbuds.companion.ui.components.BatteryPill
 import com.airbuds.companion.ui.components.BudsIllustration
+import com.airbuds.companion.ui.components.caseLastSeenNote
+import com.airbuds.companion.ui.components.rememberMinuteNow
 import com.airbuds.companion.ui.theme.AccentGreen
 import com.airbuds.companion.ui.theme.InstrumentSerif
 import com.airbuds.companion.ui.theme.AccentRed
@@ -136,6 +139,8 @@ internal fun BudsPopupCard(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val now = rememberMinuteNow()
+    val caseNote = caseLastSeenNote(state, now)
     val closeLabel = stringResource(R.string.close)
     // Leave breathing room for the status bar and the bottom navigation bar;
     // the content scrolls if the available height is smaller (landscape).
@@ -231,33 +236,25 @@ internal fun BudsPopupCard(
             ) {
                 BatteryColumn(
                     label = stringResource(
-                        if (state.battery.leftPercent == null &&
-                            state.battery.rightPercent == null &&
-                            (state.battery.agentPercent != null ||
-                                state.battery.partnerPercent != null)
-                        ) {
-                            R.string.battery_earbud_one
-                        } else {
+                        if (state.battery.sidesKnown) {
                             R.string.battery_left_short
+                        } else {
+                            R.string.battery_earbud_one
                         },
                     ),
-                    level = state.battery.leftPercent ?: state.battery.agentPercent,
+                    level = state.battery.displayLeftPercent,
                     loading = state.batteryLoading,
                     modifier = Modifier.weight(1f),
                 )
                 BatteryColumn(
                     label = stringResource(
-                        if (state.battery.leftPercent == null &&
-                            state.battery.rightPercent == null &&
-                            (state.battery.agentPercent != null ||
-                                state.battery.partnerPercent != null)
-                        ) {
-                            R.string.battery_earbud_two
-                        } else {
+                        if (state.battery.sidesKnown) {
                             R.string.battery_right_short
+                        } else {
+                            R.string.battery_earbud_two
                         },
                     ),
-                    level = state.battery.rightPercent ?: state.battery.partnerPercent,
+                    level = state.battery.displayRightPercent,
                     loading = state.batteryLoading,
                     modifier = Modifier.weight(1f),
                 )
@@ -265,6 +262,7 @@ internal fun BudsPopupCard(
                     label = stringResource(R.string.battery_case),
                     level = state.battery.casePercent,
                     loading = state.batteryLoading,
+                    note = caseNote,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -295,6 +293,7 @@ private fun BatteryColumn(
     level: Int?,
     modifier: Modifier = Modifier,
     loading: Boolean = false,
+    note: String? = null,
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
@@ -312,6 +311,16 @@ private fun BatteryColumn(
                 text = level?.let { stringResource(R.string.battery_percent, it) }
                     ?: stringResource(R.string.battery_unknown),
                 style = MaterialTheme.typography.titleMedium,
+            )
+        }
+        if (note != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = note,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
             )
         }
     }

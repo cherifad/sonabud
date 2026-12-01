@@ -2,6 +2,14 @@ package com.airbuds.companion.data.preferences
 
 import android.content.Context
 
+/** Battery levels cached for one device, with the time they were stored. */
+data class CachedBattery(
+    val left: Int?,
+    val right: Int?,
+    val case: Int?,
+    val savedAt: Long,
+)
+
 /**
  * Remembers which devices answered as Airoha earbuds and which ones clearly do
  * not, plus the last device that connected successfully.
@@ -15,6 +23,21 @@ class DeviceMemory(context: Context) {
 
     val lastName: String?
         get() = preferences.getString(KEY_LAST_NAME, null)
+
+    /**
+     * Whether the app may attach to a connected device on its own.
+     *
+     * True by default so the first launch finds the earbuds. "Forget" turns it
+     * off until the user picks a device again; otherwise the next process
+     * would auto-discover the same earbuds and undo the forget.
+     */
+    val autoConnectEnabled: Boolean
+        get() = preferences.getBoolean(KEY_AUTO_CONNECT, true)
+
+    /** Re-enables auto-attach after the user picked a device manually. */
+    fun enableAutoConnect() {
+        preferences.edit().putBoolean(KEY_AUTO_CONNECT, true).apply()
+    }
 
     fun markSupported(address: String, name: String?) {
         preferences.edit()
@@ -33,14 +56,15 @@ class DeviceMemory(context: Context) {
     fun isUnsupported(address: String): Boolean = address in unsupported()
 
     /** Last known battery for [address], or null when absent or stale. */
-    fun cachedBattery(address: String): Triple<Int?, Int?, Int?>? {
+    fun cachedBattery(address: String): CachedBattery? {
         val savedAt = preferences.getLong(batteryKey(address, "at"), 0L)
         if (savedAt == 0L) return null
         if (System.currentTimeMillis() - savedAt > CACHED_BATTERY_TTL_MS) return null
-        return Triple(
-            preferences.getInt(batteryKey(address, "left"), -1).takeIf { it >= 0 },
-            preferences.getInt(batteryKey(address, "right"), -1).takeIf { it >= 0 },
-            preferences.getInt(batteryKey(address, "case"), -1).takeIf { it >= 0 },
+        return CachedBattery(
+            left = preferences.getInt(batteryKey(address, "left"), -1).takeIf { it >= 0 },
+            right = preferences.getInt(batteryKey(address, "right"), -1).takeIf { it >= 0 },
+            case = preferences.getInt(batteryKey(address, "case"), -1).takeIf { it >= 0 },
+            savedAt = savedAt,
         )
     }
 
@@ -74,6 +98,8 @@ class DeviceMemory(context: Context) {
         if (address == null || address == lastAddress) {
             editor.remove(KEY_LAST_ADDRESS).remove(KEY_LAST_NAME)
         }
+        // Do not let the next launch auto-discover the same earbuds.
+        editor.putBoolean(KEY_AUTO_CONNECT, false)
         editor.apply()
     }
 
@@ -87,8 +113,13 @@ class DeviceMemory(context: Context) {
         private const val KEY_LAST_ADDRESS = "last_device_address"
         private const val KEY_LAST_NAME = "last_device_name"
         private const val KEY_UNSUPPORTED = "unsupported_devices"
+        private const val KEY_AUTO_CONNECT = "auto_connect_enabled"
 
-        /** Older values are ignored: a level from yesterday is misleading. */
-        private const val CACHED_BATTERY_TTL_MS = 12 * 60 * 60 * 1000L
+        /**
+         * Older values are ignored: a level from the last session is only a
+         * placeholder until the first read, and half a day of playback makes
+         * it plainly wrong.
+         */
+        private const val CACHED_BATTERY_TTL_MS = 30 * 60 * 1000L
     }
 }

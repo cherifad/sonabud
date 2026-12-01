@@ -40,11 +40,13 @@ fun SettingsSheet(
     showPopupOnConnect: Boolean,
     overlayGranted: Boolean,
     onOpenOverlaySettings: () -> Unit,
+    onOpenBluetoothSettings: () -> Unit,
     deviceName: String?,
     connected: Boolean,
     onShowPopupChange: (Boolean) -> Unit,
     onForgetDevice: () -> Unit,
-    onOpenDiagnostics: () -> Unit,
+    /** Null in release builds: the row must not open an empty screen. */
+    onOpenDiagnostics: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     if (!visible) return
@@ -122,17 +124,17 @@ fun SettingsSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onOpenDiagnostics)
+                    .clickable(onClick = onOpenBluetoothSettings)
                     .padding(vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.settings_diagnostics),
+                        text = stringResource(R.string.settings_bluetooth),
                         style = MaterialTheme.typography.bodyLarge,
                     )
                     Text(
-                        text = stringResource(R.string.settings_diagnostics_hint),
+                        text = stringResource(R.string.settings_bluetooth_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -145,18 +147,53 @@ fun SettingsSheet(
                 )
             }
 
+            if (onOpenDiagnostics != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenDiagnostics)
+                        .padding(vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_diagnostics),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_diagnostics_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
             if (connected || deviceName != null) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                TextButton(
-                    onClick = onForgetDevice,
-                    modifier = Modifier.padding(top = 8.dp),
-                ) {
+                Column(Modifier.padding(top = 8.dp)) {
+                    TextButton(onClick = onForgetDevice) {
+                        Text(
+                            text = stringResource(
+                                R.string.settings_forget,
+                                deviceName ?: stringResource(R.string.settings_this_device),
+                            ),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     Text(
-                        text = stringResource(
-                            R.string.settings_forget,
-                            deviceName ?: stringResource(R.string.settings_this_device),
-                        ),
-                        color = MaterialTheme.colorScheme.error,
+                        text = stringResource(R.string.settings_forget_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 12.dp, bottom = 8.dp),
                     )
                 }
             }

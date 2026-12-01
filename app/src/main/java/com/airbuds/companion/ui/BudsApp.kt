@@ -3,6 +3,7 @@ package com.airbuds.companion.ui
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -97,10 +99,14 @@ fun BudsApp() {
         }
     }
 
-    // Opening the case is the moment the card is expected, every time.
+    // Opening the case is the moment the card is expected, every time. The
+    // effect is keyed on the preference only, so the connection flag has to be
+    // read through a holder; capturing `state` would freeze it at the value it
+    // had when the preference last changed.
+    val connectedNow = rememberUpdatedState(state.connected)
     LaunchedEffect(showPopupOnConnect) {
         budsViewModel.popupRequests.collect {
-            if (showPopupOnConnect && state.connected) popupVisible = true
+            if (showPopupOnConnect && connectedNow.value) popupVisible = true
         }
     }
 
@@ -173,6 +179,17 @@ fun BudsApp() {
             showPopupOnConnect = showPopupOnConnect,
             overlayGranted = remember(showSettings) { OverlayPermission.canDraw(context) },
             onOpenOverlaySettings = { OverlayPermission.openSettings(context) },
+            onOpenBluetoothSettings = {
+                // A third-party app cannot drop A2DP/HFP itself; send the user
+                // to the system page where the device can be disconnected.
+                showSettings = false
+                runCatching {
+                    context.startActivity(
+                        Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            },
             deviceName = state.deviceName,
             connected = state.connected,
             onShowPopupChange = { enabled ->
@@ -185,11 +202,13 @@ fun BudsApp() {
                 autoShown = false
                 budsViewModel.forgetDevice()
             },
-            onOpenDiagnostics = {
-                showSettings = false
-                if (debuggable) {
+            onOpenDiagnostics = if (debuggable) {
+                {
+                    showSettings = false
                     showDiagnostics = true
                 }
+            } else {
+                null
             },
             onDismiss = { showSettings = false },
         )

@@ -28,16 +28,36 @@ class BudsSession(private val executor: RaceCommandExecutor) {
     private val yfySettingsController = YfySettingsController(executor)
 
     /**
-     * Which ANC dialect the connected firmware speaks. Null until the first
-     * attempt: vendor (`0x2100`) is tried first because the current AB157x /
-     * YueHu firmware does not implement the Airoha MMI ANC opcode.
+     * Which protocol the connected firmware uses for ANC.
+     *
+     * AB157x/YueHu firmware does not implement the Airoha MMI ANC opcode
+     * `0x0E06`, so the vendor `0x2100` channel is the only one that works.
+     * The dialect becomes [AncDialect.Vendor] as soon as the vendor channel
+     * proves it answers, and is only switched to [AncDialect.Airoha] on
+     * positive evidence. A timeout is not evidence: flipping the dialect on a
+     * single lost frame silently disabled ANC for the rest of the session.
+     */
+    private enum class AncDialect { Unknown, Vendor, Airoha }
+
+    @Volatile
+    private var ancDialect = AncDialect.Unknown
+
+    /**
+     * True once the vendor channel answered, which also selects how the
+     * battery is read. Kept separate from [ancDialect] so an ANC probe can
+     * never silently change the battery protocol mid-session.
      */
     @Volatile
-    private var preferYfyAnc: Boolean? = null
+    private var vendorFirmware = false
 
     suspend fun handshake(): BudsSnapshot {
         val info = initializer.initialize()
         val yfy = runYfyHandshake(info)
+        if (!yfy && !info.chipName.startsWith(YFY_CHIP_PREFIX)) {
+            // Legacy firmware has no vendor channel; do not pay a timeout on
+            // every ANC read to discover it again.
+            ancDialect = AncDialect.Airoha
+        }
         val agentIsRight = if (yfy) null else readAgentSide()
         return BudsSnapshot(
             deviceInfo = info,
@@ -63,7 +83,8 @@ class BudsSession(private val executor: RaceCommandExecutor) {
                 Log.w(TAG, "Vendor handshake answered without a settings array")
                 false
             } else {
-                preferYfyAnc = true
+                ancDialect = AncDialect.Vendor
+                vendorFirmware = true
                 true
             }
         } catch (cancelled: CancellationException) {
@@ -89,7 +110,7 @@ class BudsSession(private val executor: RaceCommandExecutor) {
     ): BudsBattery {
         // YFY firmware streams levels, but it also answers 0x0CD6 per audio
         // channel; polling keeps the card usable while the buds are idle.
-        if (preferYfyAnc == true) {
+        if (vendorFirmware) {
             val left = readPercent("left") { batteryReader.readChannel(0) }
             val right = readPercent("right") { batteryReader.readChannel(1) }
             return BudsBattery(leftPercent = left, rightPercent = right)
@@ -121,18 +142,46 @@ class BudsSession(private val executor: RaceCommandExecutor) {
     }
 
     /**
-     * Reads NVKEY `0xF2B5`: byte 1 == 2 means the agent is the right earbud.
+     * Reads which earbud the agent is.
      *
-     * This mirrors the vendor SDK's `MmiStageGetAudioChannel`.
+     * NVKEY `0xF2B5` is the primary source (`data[0] == 0`, `data[1] == 2`
+     * means right, mirroring the vendor SDK's `MmiStageGetAudioChannel`). Some
+     * firmware leaves that NVKEY unset and answers `0x0CD4` instead, which is
+     * what FlyCC falls back to, so the left/right labels stay correct.
      */
-    suspend fun readAgentSide(): Boolean? =
-        try {
+    suspend fun readAgentSide(): Boolean? {
+        val fromNvkey = try {
             val data = initializer.readNvkey(RaceIds.NVKEY_AUDIO_CHANNEL)
-            if (data.size >= 2) data[1].toInt() == 2 else null
+            if (data.size >= 2 && (data[0].toInt() and 0xFF) == 0) {
+                (data[1].toInt() and 0xFF) == 2
+            } else {
+                null
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             Log.w(TAG, "Audio-channel read failed", error)
+            null
+        }
+        return fromNvkey ?: readAgentSideFromCommand()
+    }
+
+    /** Fallback `0x0CD4`: payload `status, isRight`. */
+    private suspend fun readAgentSideFromCommand(): Boolean? =
+        try {
+            val response = executor.execute(
+                RaceFrame(type = RaceType.Request, commandId = RaceIds.IS_AGENT_RIGHT),
+            )
+            val payload = response.payload
+            if (payload.size < 2 || (payload[0].toInt() and 0xFF) != 0) {
+                null
+            } else {
+                (payload[1].toInt() and 0xFF) != 0
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Agent-side check failed", error)
             null
         }
 
@@ -152,22 +201,38 @@ class BudsSession(private val executor: RaceCommandExecutor) {
     /**
      * Reads the ANC mode/filter; null when the firmware does not answer.
      *
-     * The vendor dialect is tried first and the choice is cached per session so
-     * a legacy device only pays the probe once.
+     * A failed vendor read keeps the dialect: a timeout means the link
+     * hiccuped, not that the firmware speaks another protocol. Only an answer
+     * that is not a settings array switches to the Airoha MMI path.
      */
     suspend fun readAncState(): AncState? {
-        if (preferYfyAnc != false) {
+        if (ancDialect != AncDialect.Airoha) {
             try {
                 val state = yfyAncController.readState()
                 if (state != null) {
-                    preferYfyAnc = true
+                    markVendorChannel()
                     return state
+                }
+                if (ancDialect != AncDialect.Vendor) {
+                    Log.w(TAG, "Vendor ANC read answered without a settings array")
+                    ancDialect = AncDialect.Airoha
+                } else {
+                    // The vendor channel is known to work here: an unexpected
+                    // answer is a transient glitch, not a protocol change.
+                    Log.w(TAG, "Vendor ANC read returned no mode")
+                    return null
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                preferYfyAnc = false
-                Log.w(TAG, "Vendor ANC read failed, using Airoha MMI", error)
+                Log.w(TAG, "Vendor ANC read failed", error)
+                if (ancDialect == AncDialect.Vendor) {
+                    // The channel is known to work here: keep it, a dropped
+                    // frame must not downgrade ANC for the whole session.
+                    return null
+                }
+                // Never probed: this firmware likely has no vendor channel.
+                ancDialect = AncDialect.Airoha
             }
         }
         return try {
@@ -179,10 +244,6 @@ class BudsSession(private val executor: RaceCommandExecutor) {
             null
         }
     }
-
-    /** Cheap liveness check: the firmware always answers the settings read. */
-    suspend fun isLinkAlive(): Boolean =
-        runCatching { yfySettingsController.read() }.getOrNull() != null
 
     /** Reads the vendor settings snapshot; null when the firmware has none. */
     suspend fun readSettings(): YfySettingsSnapshot? =
@@ -196,18 +257,18 @@ class BudsSession(private val executor: RaceCommandExecutor) {
         }
 
     suspend fun setGameMode(enabled: Boolean) {
-        preferYfyAnc = true
         yfySettingsController.setGameMode(enabled)
+        markVendorChannel()
     }
 
     suspend fun setWindNoiseReduction(enabled: Boolean) {
-        preferYfyAnc = true
         yfySettingsController.setWindNoiseReduction(enabled)
+        markVendorChannel()
     }
 
     suspend fun setInEarDetection(enabled: Boolean) {
-        preferYfyAnc = true
         yfySettingsController.setInEarDetection(enabled)
+        markVendorChannel()
     }
 
     /** Current EQ preset position, or null when the firmware does not answer. */
@@ -225,21 +286,44 @@ class BudsSession(private val executor: RaceCommandExecutor) {
         yfySettingsController.setEqIndex(index)
     }
 
-    /** Applies a listening mode; throws when the firmware rejects it. */
+    /**
+     * Applies a listening mode; throws when the firmware rejects it.
+     *
+     * Once the vendor channel is known to work, a lost acknowledgement is
+     * retried on the same channel: falling back to the Airoha opcode would
+     * guarantee a second, permanent failure on this firmware.
+     */
     suspend fun setAnc(mode: AncMode) {
-        if (preferYfyAnc != false) {
-            try {
-                yfyAncController.setMode(mode)
-                preferYfyAnc = true
-                return
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                preferYfyAnc = false
-                Log.w(TAG, "Vendor ANC write failed, using Airoha MMI", error)
-            }
+        if (ancDialect == AncDialect.Airoha) {
+            ancController.setMode(mode)
+            return
         }
+
+        try {
+            yfyAncController.setMode(mode)
+            markVendorChannel()
+            return
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (ancDialect == AncDialect.Vendor) {
+                Log.w(TAG, "Vendor ANC write failed, retrying once", error)
+                yfyAncController.setMode(mode)
+                return
+            }
+            Log.w(TAG, "Vendor ANC write failed, trying Airoha MMI", error)
+        }
+
+        // Unknown dialect: the vendor channel did not answer at all. Give the
+        // Airoha opcode a chance and remember the choice only if it works.
         ancController.setMode(mode)
+        ancDialect = AncDialect.Airoha
+    }
+
+    /** The vendor channel just answered, so it is the one this firmware speaks. */
+    private fun markVendorChannel() {
+        ancDialect = AncDialect.Vendor
+        vendorFirmware = true
     }
 
     private companion object {

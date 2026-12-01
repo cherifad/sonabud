@@ -14,6 +14,7 @@
     <string name="battery_left">Écouteur gauche</string>
     <string name="battery_right">Écouteur droit</string>
     <string name="battery_case">Boîtier</string>
+    <string name="battery_case_last_seen">Dernier relevé %1$s</string>
     <string name="battery_left_short">Gauche</string>
     <string name="battery_right_short">Droite</string>
     <string name="battery_percent">%1$d %%</string>
@@ -86,7 +87,7 @@
     <string name="retry">Réessayer</string>
     <string name="connect_connecting">Connexion…</string>
     <string name="connect_cta">Connecter les écouteurs</string>
-    <string name="connect_disconnect">Déconnecter</string>
+    <string name="connect_disconnect">Arrêter la session</string>
     <string name="battery_unknown">—</string>
     <string name="battery_earbud_one">Écouteur 1</string>
     <string name="battery_earbud_two">Écouteur 2</string>
@@ -161,6 +162,9 @@
     <string name="settings_diagnostics">Diagnostic</string>
     <string name="settings_diagnostics_hint">État de la connexion, trames et permissions</string>
     <string name="settings_forget">Oublier %1$s</string>
+    <string name="settings_forget_hint">Efface la mémoire de Sonabud ; l\'appairage du téléphone est conservé.</string>
+    <string name="settings_bluetooth">Déconnecter du téléphone</string>
+    <string name="settings_bluetooth_hint">Ouvre les réglages Bluetooth d\'Android</string>
     <string name="settings_this_device">cet appareil</string>
     <string name="settings_version">Sonabud %1$s</string>
     <string name="settings_overlay">Afficher par-dessus les autres applications</string>

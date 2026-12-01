@@ -115,8 +115,9 @@ class BudsOverlayService : Service() {
         // be shown from the background, which starting the service could not.
         // Without the draw permission the service still keeps the session alive.
         observeSession()
-        if (intent?.action == ACTION_SHOW && OverlayPermission.canDraw(this)) {
-            showOverlay()
+        when (intent?.action) {
+            ACTION_SHOW -> if (OverlayPermission.canDraw(this)) showOverlay()
+            ACTION_HIDE -> hideOverlay()
         }
         return START_STICKY
     }
@@ -310,6 +311,7 @@ class BudsOverlayService : Service() {
         /** Initial translation; larger than the card, so it starts hidden. */
         private const val SLIDE_DISTANCE_DP = 700f
         private const val ACTION_SHOW = "com.airbuds.companion.action.SHOW_OVERLAY"
+        private const val ACTION_HIDE = "com.airbuds.companion.action.HIDE_OVERLAY"
         private const val NOTIFICATION_ID = 41
 
         /** Ensures the service is running (call from the foreground). */
@@ -332,6 +334,16 @@ class BudsOverlayService : Service() {
                             Log.w(TAG, "Overlay service refused to show", error)
                         }
                 }
+        }
+
+        /** Hides the card without stopping the service (app came to the front). */
+        fun hide(context: Context) {
+            val intent = Intent(context, BudsOverlayService::class.java)
+                .setAction(ACTION_HIDE)
+            // Called while the app is in the foreground, so starting or
+            // touching its own foreground service is allowed.
+            runCatching { context.startService(intent) }
+                .onFailure { Log.w(TAG, "Overlay hide refused", it) }
         }
 
         fun stop(context: Context) {

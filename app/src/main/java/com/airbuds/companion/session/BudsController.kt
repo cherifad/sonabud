@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.airbuds.companion.BuildConfig
 import com.airbuds.companion.data.ble.ActiveRaceTransport
 import com.airbuds.companion.overlay.BudsOverlayService
 import com.airbuds.companion.overlay.BudsStateHolder
@@ -22,6 +23,7 @@ import com.airbuds.companion.data.ble.GattState
 import com.airbuds.companion.data.ble.GattTransport
 import com.airbuds.companion.data.ble.RaceCommandQueue
 import com.airbuds.companion.data.ble.RaceFrame
+import com.airbuds.companion.data.ble.RaceTrace
 import com.airbuds.companion.data.ble.ScannedDevice
 import com.airbuds.companion.data.ble.SppTransport
 import com.airbuds.companion.data.ble.YfyBatteryParser
@@ -90,6 +92,15 @@ class BudsController private constructor(private val app: Application) {
     private var lastAutoAttemptAt = 0L
     private var batteryPollJob: Job? = null
     private var retryJob: Job? = null
+    private var ancJob: Job? = null
+    private var tearingDown = false
+
+    /** Last time a battery read came back, used to refresh on foreground. */
+    @Volatile
+    private var lastBatteryRefreshAt = 0L
+
+    /** Read from the transport callback, written from the main thread. */
+    @Volatile
     private var uiVisible = false
 
     /** One-shot events asking the UI to show the accessory card. */
@@ -100,6 +111,9 @@ class BudsController private constructor(private val app: Application) {
     private var lidOpen = false
 
     init {
+        // Frame-level trace for on-device validation. Debug builds only; the
+        // release build compiles to a disabled no-op.
+        RaceTrace.enabled = BuildConfig.DEBUG
         // The overlay service runs outside this ViewModel; publish the state and
         // wire its commands back to the session.
         scope.launch {
@@ -113,12 +127,10 @@ class BudsController private constructor(private val app: Application) {
             combine(gatt.state, spp.state) { gattState, sppState ->
                 if (active.delegate === spp) sppState else gattState
             }.collect { state ->
-                if (state is GattState.Disconnected &&
-                    _uiState.value.connected &&
-                    !userDisconnected
-                ) {
+                val lost = state is GattState.Disconnected || state is GattState.Failed
+                if (lost && _uiState.value.connected && !userDisconnected) {
                     Log.i(TAG, "Transport reported the link lost")
-                    repository.detach()
+                    handleLinkLost()
                 }
             }
         }
@@ -137,27 +149,35 @@ class BudsController private constructor(private val app: Application) {
                     startBatteryLoading()
                     memory.markSupported(connection.address, _uiState.value.deviceName)
                     if (!_uiState.value.battery.isKnown) {
-                        memory.cachedBattery(connection.address)?.let { (left, right, case) ->
+                        memory.cachedBattery(connection.address)?.let { cached ->
                             _uiState.update { state ->
                                 state.copy(
                                     battery = state.battery.copy(
-                                        leftPercent = left ?: state.battery.leftPercent,
-                                        rightPercent = right ?: state.battery.rightPercent,
-                                        casePercent = case ?: state.battery.casePercent,
+                                        leftPercent = cached.left ?: state.battery.leftPercent,
+                                        rightPercent = cached.right ?: state.battery.rightPercent,
+                                        casePercent = cached.case ?: state.battery.casePercent,
                                     ),
+                                    // Keep the real age of the cached case value
+                                    // so the "last seen" caption is honest.
+                                    caseUpdatedAt = if (cached.case != null) {
+                                        cached.savedAt
+                                    } else {
+                                        state.caseUpdatedAt
+                                    },
                                 )
                             }
                         }
                     }
-                    readAnc()
-                    loadSettings()
-                    startBatteryPolling()
                     ensureOverlayService()
                     showOverlayIfBackgrounded()
-                    if (!_uiState.value.battery.isKnown) {
-                        // Some firmware answers the first battery command late.
-                        delay(500)
-                        repository.refreshBattery()
+                    // The poll reads the levels immediately; starting it first
+                    // means ANC/settings reads cannot delay the battery card.
+                    startBatteryPolling()
+                    // Never suspend this collector: a slow command would hold
+                    // back the disconnect state for several timeouts.
+                    scope.launch {
+                        readAnc()
+                        loadSettings()
                     }
                 }
             }
@@ -225,6 +245,9 @@ class BudsController private constructor(private val app: Application) {
     }
 
     fun hideConnectSheet() {
+        // Dismissing the sheet ends the search too: a scan that keeps running
+        // behind a closed sheet only costs battery.
+        stopScan()
         _uiState.update { it.copy(connectSheetVisible = false) }
     }
 
@@ -269,10 +292,24 @@ class BudsController private constructor(private val app: Application) {
      */
     @SuppressLint("MissingPermission")
     fun connect(device: BluetoothDevice, silent: Boolean) {
+        // Reading the name/bond state and opening the link both need
+        // BLUETOOTH_CONNECT. A broadcast can arrive after the user revoked it,
+        // and a SecurityException from a receiver would kill the process.
+        if (!BlePermissions.hasConnectPermissions(app)) {
+            if (!silent) _uiState.update { it.copy(error = BudsError.PermissionDenied) }
+            return
+        }
         stopScan()
         userDisconnected = false
         connectJob?.cancel()
         lastAttemptAddress = device.address
+        // A deliberate pick starts from a clean card: showing the previous
+        // device's levels while another one initializes is misleading.
+        if (!silent) {
+            memory.enableAutoConnect()
+            clearSessionState()
+            _uiState.update { it.copy(batteryLoading = true) }
+        }
         _uiState.update {
             it.copy(
                 deviceName = device.name ?: it.deviceName,
@@ -282,7 +319,12 @@ class BudsController private constructor(private val app: Application) {
         }
         // An automatic attempt must not flash "Connecting…": the user did not
         // ask for it, and a device that went away would show it every retry.
-        if (!silent) repository.markConnecting(device.address)
+        if (!silent) {
+            repository.markConnecting(device.address)
+            // Started from the foreground so the session survives the screen
+            // while this device initializes.
+            ensureOverlayService()
+        }
 
         connectJob = scope.launch {
             val sppDevice = if (device.bondState == BluetoothDevice.BOND_BONDED) {
@@ -345,6 +387,7 @@ class BudsController private constructor(private val app: Application) {
                 if (gattUnsupported || error.toBudsError() is BudsError.UnsupportedDevice) {
                     memory.markUnsupported(device.address)
                 }
+                clearSessionState()
                 if (silent) {
                     repository.detach()
                 } else {
@@ -364,10 +407,27 @@ class BudsController private constructor(private val app: Application) {
      */
     fun onScreenVisible() {
         uiVisible = true
-        ensureOverlayService()
-        startRetryLoop()
         val state = _uiState.value
-        if (state.connected || state.busy || userDisconnected) return
+        // The floating card belongs to the background: do not leave it over
+        // the app when the user comes back.
+        if (state.connected) BudsOverlayService.hide(app)
+        // Do not resurrect the foreground service just because a screen opened:
+        // it would keep a "floating popup is active" notification on a fresh
+        // install, or after the user deliberately disconnected.
+        if (!userDisconnected &&
+            (state.connected || state.busy || memory.lastAddress != null)
+        ) {
+            ensureOverlayService()
+        }
+        startRetryLoop()
+        if (state.connected) {
+            // The card may have been open on another app for a while: pull the
+            // levels again instead of showing whatever was there before.
+            val stale = System.currentTimeMillis() - lastBatteryRefreshAt > FOREGROUND_REFRESH_MS
+            if (stale) refresh()
+            return
+        }
+        if (state.busy || userDisconnected) return
         scope.launch { autoReconnect() }
     }
 
@@ -429,6 +489,13 @@ class BudsController private constructor(private val app: Application) {
 
     @SuppressLint("MissingPermission")
     private suspend fun autoReconnect() {
+        // "Forget" must survive a restart: do not rediscover a device the user
+        // deliberately forgot until they pick one again.
+        if (!memory.autoConnectEnabled) return
+        // A silent attach does not publish "busy", so the profile broadcasts
+        // and the retry loop could start a second one and cancel the first
+        // mid-handshake. One attempt at a time.
+        if (connectJob?.isActive == true) return
         val context = app
         if (!BlePermissions.hasConnectPermissions(context)) return
         val now = System.currentTimeMillis()
@@ -518,44 +585,58 @@ class BudsController private constructor(private val app: Application) {
 
     fun disconnect() {
         stopScan()
-        batteryPollJob?.cancel()
-        batteryPollJob = null
         retryJob?.cancel()
         retryJob = null
         userDisconnected = true
         connectJob?.cancel()
         connectJob = null
-        gatt.close()
-        spp.close()
-        repository.detach()
-        lidOpen = false
-        BudsOverlayService.stop(app)
-        _uiState.update {
-            it.copy(
-                deviceName = null,
-                chipName = null,
-                battery = BudsBattery.Unknown,
-                ancAvailable = false,
-                batteryLoading = false,
-                settings = null,
-                eqIndex = null,
-            )
-        }
+        teardownSession()
+        _uiState.update { it.copy(error = null) }
     }
 
+    /**
+     * Applies a listening mode with the last tap winning.
+     *
+     * Each change used to run in its own coroutine and read the state back as
+     * soon as the write was acknowledged. On firmware that refreshes its
+     * settings array a moment later, that read returned the previous mode and
+     * the selector visibly snapped back, or a slower earlier request
+     * overwrote a newer choice.
+     */
     fun setAnc(mode: AncMode) {
+        if (!_uiState.value.connected) return
         Log.d(TAG, "setAnc($mode)")
         val previous = _uiState.value.anc
+        ancJob?.cancel()
         _uiState.update { it.copy(anc = mode, error = null) }
-        scope.launch {
+        ancJob = scope.launch {
             try {
                 session.setAnc(mode)
-                readAnc()
+                // Give the firmware a moment to publish the change: reading
+                // the settings array immediately can still return the old
+                // value, which made the selection look ignored.
+                delay(ANC_SETTLE_MS)
+                var actual = session.readAncState()?.mode
+                if (actual != null && actual != mode) {
+                    Log.i(TAG, "Read back $actual after writing $mode, writing again")
+                    session.setAnc(mode)
+                    delay(ANC_SETTLE_MS)
+                    actual = session.readAncState()?.mode
+                }
+                _uiState.update {
+                    it.copy(anc = actual ?: mode, ancAvailable = true)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 Log.w(TAG, "setAnc($mode) failed", error)
                 _uiState.update { it.copy(anc = previous, error = error.toBudsError()) }
+                // Then correct it with what the firmware really has, without
+                // leaving the selection on a mode that was never applied.
+                val actual = session.readAncState()?.mode
+                if (actual != null) {
+                    _uiState.update { it.copy(anc = actual, ancAvailable = true) }
+                }
             }
         }
     }
@@ -602,6 +683,7 @@ class BudsController private constructor(private val app: Application) {
      */
     fun onDeviceConnected(address: String) {
         if (userDisconnected) return
+        if (!memory.autoConnectEnabled) return
         val remembered = memory.lastAddress
         // With no choice yet, try any audio device that has not refused the
         // protocol: the app must recognise compatible earbuds on its own.
@@ -611,22 +693,84 @@ class BudsController private constructor(private val app: Application) {
             return
         }
         if (_uiState.value.connected || _uiState.value.busy) return
+        // ACL, A2DP and HFP each report the same connection: coalesce them into
+        // one attach instead of cancelling and restarting the SPP handshake.
+        if (connectJob?.isActive == true) return
         Log.i(TAG, "System link up, attaching to $address")
         gatt.remoteDevice(address)?.let { connect(it, silent = true) }
     }
 
     /** The phone dropped the earbuds; drop the control channel with them. */
     fun onDeviceDisconnected(address: String) {
-        if (address != memory.lastAddress) return
+        // Match the attached device as well as the remembered one: a session
+        // that was established before the device was remembered must not keep
+        // showing "Connected" and its old levels.
+        if (address != memory.lastAddress && address != lastAttemptAddress) return
         if (!_uiState.value.connected && !_uiState.value.busy) return
         Log.i(TAG, "System link down for $address")
-        batteryPollJob?.cancel()
-        batteryPollJob = null
-        gatt.close()
-        spp.close()
-        repository.detach()
-        lidOpen = false
-        BudsOverlayService.stop(app)
+        connectJob?.cancel()
+        connectJob = null
+        teardownSession()
+    }
+
+    /**
+     * Drops everything that belonged to the session.
+     *
+     * Every way of losing the link (user disconnect, system broadcast, dead
+     * transport, battery poll) goes through here so the home screen, the popup
+     * and the overlay never keep the previous device's name, levels, noise mode
+     * or feature switches.
+     *
+     * @param stopOverlay stops the foreground service too. A user disconnect or
+     * a system link loss does; a transport hiccup keeps the service because it
+     * is what lets the app attach again in the background.
+     */
+    private fun teardownSession(stopOverlay: Boolean = true) {
+        // Closing a transport publishes Disconnected, which can re-enter here
+        // before the connection flow has processed the detach.
+        if (tearingDown) return
+        tearingDown = true
+        try {
+            batteryPollJob?.cancel()
+            batteryPollJob = null
+            ancJob?.cancel()
+            ancJob = null
+            lastBatteryRefreshAt = 0L
+            // Detach first: closing the transports publishes Disconnected and
+            // the transport collector must see that the session is gone.
+            repository.detach()
+            gatt.close()
+            spp.close()
+            lidOpen = false
+            clearSessionState()
+            if (stopOverlay) BudsOverlayService.stop(app)
+        } finally {
+            tearingDown = false
+        }
+    }
+
+    /** Resets the per-device fields without touching the connection state. */
+    private fun clearSessionState() {
+        _uiState.update {
+            it.copy(
+                deviceName = null,
+                chipName = null,
+                battery = BudsBattery.Unknown,
+                batteryLoading = false,
+                caseUpdatedAt = null,
+                ancAvailable = false,
+                settings = null,
+                eqIndex = null,
+            )
+        }
+    }
+
+    /** A transport or poll reported that the control link is gone. */
+    private fun handleLinkLost() {
+        if (userDisconnected) return
+        if (!_uiState.value.connected && !_uiState.value.busy) return
+        Log.i(TAG, "Session link lost")
+        teardownSession(stopOverlay = false)
     }
 
     /** Forgets the remembered earbuds and drops the current link. */
@@ -644,7 +788,15 @@ class BudsController private constructor(private val app: Application) {
     fun refresh() {
         if (!_uiState.value.connected) return
         scope.launch {
-            repository.refreshBattery()
+            val known = try {
+                repository.refreshBattery()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Battery refresh failed", error)
+                false
+            }
+            if (known) lastBatteryRefreshAt = System.currentTimeMillis()
             readAnc()
         }
     }
@@ -673,40 +825,43 @@ class BudsController private constructor(private val app: Application) {
     }
 
     /**
-     * Shows a skeleton until the first status push arrives.
-     *
-     * The firmware only sends levels once it has something to say (lid, bud
-     * change, periodic while active), so the card can stay empty for a moment
-     * after connecting; a spinner beats a dash that looks like a failure.
-     */
-    /**
      * Polls the levels while connected.
      *
      * The firmware only streams status when something changes, so a periodic
-     * read keeps the card accurate without waiting for a lid or bud event.
+     * read keeps the card accurate without waiting for a lid or bud event. The
+     * first read runs immediately instead of after a full interval, and the
+     * battery itself is the liveness probe: a firmware that does not implement
+     * `0x0CD6` must not be mistaken for a dead link.
      */
     private fun startBatteryPolling() {
         batteryPollJob?.cancel()
         batteryPollJob = scope.launch {
-            while (true) {
-                delay(BATTERY_POLL_INTERVAL_MS)
-                if (!_uiState.value.connected) break
-                // The buds sleep and drop the channel when nobody talks to them;
-                // polling keeps the session warm and detects a dead link instead
-                // of leaving a stale "Connected" badge with frozen levels.
-                val alive = runCatching { session.isLinkAlive() }.getOrDefault(false)
-                if (!alive) {
-                    Log.w(TAG, "Control link lost")
-                    repository.detach()
-                    _uiState.update { it.copy(error = BudsError.Timeout) }
-                    // Do not reconnect from here: closing the case or letting
-                    // the buds sleep would otherwise hammer them and keep the
-                    // badge on "Connecting…". The ACL broadcast attaches as soon
-                    // as the phone sees them again, and the retry loop covers a
-                    // link the system still considers alive.
-                    break
+            var consecutiveFailures = 0
+            var everKnown = false
+            while (_uiState.value.connected) {
+                val known = try {
+                    repository.refreshBattery()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w(TAG, "Battery poll failed", error)
+                    false
                 }
-                runCatching { repository.refreshBattery() }
+                if (known) {
+                    consecutiveFailures = 0
+                    everKnown = true
+                    lastBatteryRefreshAt = System.currentTimeMillis()
+                } else {
+                    consecutiveFailures++
+                    // A level that used to work and now times out repeatedly
+                    // means the link is gone. A firmware that never reported a
+                    // battery (no 0x0CD6) simply stops polling after a while.
+                    if (consecutiveFailures >= MAX_BATTERY_FAILURES) {
+                        Log.w(TAG, "Control link stopped answering battery reads")
+                        if (everKnown) handleLinkLost() else break
+                    }
+                }
+                delay(BATTERY_POLL_INTERVAL_MS)
             }
         }
     }
@@ -728,13 +883,13 @@ class BudsController private constructor(private val app: Application) {
     }
 
     private suspend fun readAnc() {
-        val state = session.readAncState()
-        _uiState.update {
-            it.copy(
-                anc = state?.mode ?: it.anc,
-                ancAvailable = state?.mode != null,
-            )
-        }
+        // A tap owns the selection until its write is verified: a read that
+        // started before it would show the old mode and look like the tap was
+        // ignored.
+        if (ancJob?.isActive == true) return
+        val mode = session.readAncState()?.mode ?: return
+        if (ancJob?.isActive == true) return
+        _uiState.update { it.copy(anc = mode, ancAvailable = true) }
     }
 
     private fun onIndication(frame: RaceFrame) {
@@ -780,7 +935,16 @@ class BudsController private constructor(private val app: Application) {
                     updated.casePercent,
                 )
             }
-            current.copy(batteryLoading = false, battery = updated)
+            val caseAt = if (status.case.percent != null) {
+                System.currentTimeMillis()
+            } else {
+                current.caseUpdatedAt
+            }
+            current.copy(
+                batteryLoading = false,
+                battery = updated,
+                caseUpdatedAt = caseAt,
+            )
         }
     }
 
@@ -818,7 +982,16 @@ class BudsController private constructor(private val app: Application) {
         /** How often the levels are polled while connected. */
         private const val BATTERY_POLL_INTERVAL_MS = 5_000L
 
+        /** Consecutive empty reads before the poll treats the link as gone. */
+        private const val MAX_BATTERY_FAILURES = 3
+
         /** How long the battery card shows a skeleton before falling back. */
         private const val BATTERY_LOADING_TIMEOUT_MS = 8_000L
+
+        /** How long the firmware needs before a mode read reflects a write. */
+        private const val ANC_SETTLE_MS = 300L
+
+        /** Foregrounding the app refreshes levels older than this. */
+        private const val FOREGROUND_REFRESH_MS = 2_000L
     }
 }

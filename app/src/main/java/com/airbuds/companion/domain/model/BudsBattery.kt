@@ -21,6 +21,22 @@ data class BudsBattery(
             agentPercent != null ||
             partnerPercent != null
 
+    /**
+     * True when the audio-channel mapping resolved the agent/partner pair.
+     *
+     * When it did, the UI must use [displayLeftPercent]/[displayRightPercent];
+     * showing the agent as "left" put the two levels on the wrong ears
+     * whenever the agent was the right earbud.
+     */
+    val sidesKnown: Boolean
+        get() = leftPercent != null || rightPercent != null
+
+    val displayLeftPercent: Int?
+        get() = leftPercent ?: agentPercent
+
+    val displayRightPercent: Int?
+        get() = rightPercent ?: partnerPercent
+
     companion object {
         val Unknown = BudsBattery()
     }

@@ -29,6 +29,17 @@ class BudsRepository(private val session: BudsSession) {
     private val _snapshot = MutableStateFlow<BudsSnapshot?>(null)
     val snapshot: StateFlow<BudsSnapshot?> = _snapshot.asStateFlow()
 
+    /**
+     * Notes which attach the current link belongs to.
+     *
+     * A slow handshake or battery read can finish after the link was dropped;
+     * without this check it would republish a snapshot (levels, device name)
+     * for a session that no longer exists, which is how the home screen kept
+     * showing a disconnected earbud.
+     */
+    @Volatile
+    private var generation = 0L
+
     /** Marks the link as being established, before [attach]. */
     fun markConnecting(address: String) {
         _connection.value = BudsConnection.Connecting(address)
@@ -39,27 +50,41 @@ class BudsRepository(private val session: BudsSession) {
      * link. Failures are exposed through [connection] instead of thrown.
      */
     suspend fun attach(address: String) {
+        val attempt = ++generation
         _snapshot.value = null
         _connection.value = BudsConnection.Initializing(address)
         try {
             val snapshot = session.handshake()
+            if (attempt != generation) return
             _snapshot.value = snapshot
             _connection.value = BudsConnection.Ready(address)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            if (attempt != generation) return
             _connection.value = BudsConnection.Failed(address, error.toBudsError())
         }
     }
 
-    /** Refreshes the battery without re-running initialization. */
-    suspend fun refreshBattery() {
-        val current = _snapshot.value ?: return
+    /**
+     * Refreshes the battery without re-running initialization.
+     *
+     * Returns true when at least one level came back, so the caller can tell a
+     * healthy read from a firmware that stopped answering without decoding
+     * "unknown" on its own.
+     */
+    suspend fun refreshBattery(): Boolean {
+        val attempt = generation
+        val current = _snapshot.value ?: return false
         val battery = session.readBattery(current.deviceInfo, current.agentIsRight)
+        // The link may have gone away while the earbuds were answering.
+        if (attempt != generation || _snapshot.value !== current) return false
         _snapshot.value = current.copy(battery = battery)
+        return battery.isKnown
     }
 
     fun detach() {
+        generation++
         _snapshot.value = null
         _connection.value = BudsConnection.Disconnected
     }

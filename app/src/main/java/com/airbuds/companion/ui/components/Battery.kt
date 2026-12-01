@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,14 +40,60 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import android.text.format.DateUtils
 import com.airbuds.companion.R
+import com.airbuds.companion.ui.BudsUiState
 import com.airbuds.companion.ui.theme.AccentAmber
 import com.airbuds.companion.ui.theme.AccentGreen
 import com.airbuds.companion.ui.theme.AccentRed
+import kotlinx.coroutines.delay
+
+/**
+ * Levels are not all warnings: a healthy earbud used to be painted amber,
+ * which read like a low-battery warning at 80 %. Red is critical, amber is
+ * "charge soon", green is everything else.
+ */
+/**
+ * A "now" that advances once a minute, so a "last seen 12 min ago" caption
+ * does not freeze while the card stays open.
+ */
+@Composable
+fun rememberMinuteNow(): Long {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            now = System.currentTimeMillis()
+        }
+    }
+    return now
+}
+
+/**
+ * Caption for a case level that is no longer live.
+ *
+ * The case cannot be polled: `0x0CD6` covers the earbuds only, and the case
+ * value arrives in the `0x2100` status stream when the buds talk to the case.
+ * After ten minutes the value is the last known one, and saying so is more
+ * honest than presenting it as current.
+ */
+@Composable
+fun caseLastSeenNote(state: BudsUiState, now: Long): String? {
+    if (!state.caseIsStale(now)) return null
+    val reportedAt = state.caseUpdatedAt ?: return null
+    val relative = DateUtils.getRelativeTimeSpanString(
+        reportedAt,
+        now,
+        DateUtils.MINUTE_IN_MILLIS,
+        DateUtils.FORMAT_ABBREV_RELATIVE,
+    )
+    return stringResource(R.string.battery_case_last_seen, relative)
+}
 
 fun batteryColor(level: Int): Color = when {
     level <= 10 -> AccentRed
-    else -> AccentAmber
+    level <= 20 -> AccentAmber
+    else -> AccentGreen
 }
 
 /**

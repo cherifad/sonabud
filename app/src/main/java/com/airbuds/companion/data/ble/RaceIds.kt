@@ -9,6 +9,15 @@ object RaceIds {
     /** TWS battery read, local or wrapped in a relay for the partner. */
     const val TWS_GET_BATTERY = 0x0CD6
 
+    /**
+     * "Is the agent the right earbud" check.
+     *
+     * Answers `status, isRight` (`1` = agent is the right bud). Some firmware
+     * does not expose the audio-channel NVKEY, so this is the fallback that
+     * keeps the left/right labels correct.
+     */
+    const val IS_AGENT_RIGHT = 0x0CD4
+
     /** ANC/pass-through enable, disable and gain (`PROTOCOL.md` §5.2.1). */
     const val ANC_CONTROL = 0x0E06
 

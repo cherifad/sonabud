@@ -59,6 +59,8 @@ import com.airbuds.companion.R
 import com.airbuds.companion.model.AncMode
 import com.airbuds.companion.ui.components.AncSelector
 import com.airbuds.companion.ui.components.BudsIllustration
+import com.airbuds.companion.ui.components.caseLastSeenNote
+import com.airbuds.companion.ui.components.rememberMinuteNow
 import com.airbuds.companion.ui.theme.Amber
 import com.airbuds.companion.ui.theme.BatteryFigure
 import com.airbuds.companion.ui.theme.InstrumentSerif
@@ -380,31 +382,34 @@ private fun BatteryPanel(state: BudsUiState, onRefresh: () -> Unit) {
     }
 
     val battery = state.battery
-    val hasRoles = battery.agentPercent != null || battery.partnerPercent != null
-    val left = if (hasRoles) battery.agentPercent else battery.leftPercent
-    val right = if (hasRoles) battery.partnerPercent else battery.rightPercent
+    val now = rememberMinuteNow()
+    val caseNote = caseLastSeenNote(state, now)
+    // The audio-channel mapping is authoritative; the agent/partner pair is
+    // only a fallback for firmware that cannot report the agent side.
+    val sidesKnown = battery.sidesKnown
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         BatteryColumn(
             label = stringResource(
-                if (hasRoles) R.string.battery_earbud_one else R.string.battery_left_short,
+                if (sidesKnown) R.string.battery_left_short else R.string.battery_earbud_one,
             ),
-            level = left,
+            level = battery.displayLeftPercent,
             modifier = Modifier.weight(1f),
         )
         BatteryColumn(
             label = stringResource(
-                if (hasRoles) R.string.battery_earbud_two else R.string.battery_right_short,
+                if (sidesKnown) R.string.battery_right_short else R.string.battery_earbud_two,
             ),
-            level = right,
+            level = battery.displayRightPercent,
             modifier = Modifier.weight(1f),
         )
         BatteryColumn(
             label = stringResource(R.string.battery_case),
             level = battery.casePercent,
             modifier = Modifier.weight(1f),
+            note = caseNote,
         )
     }
     if (state.connected && !battery.isKnown) {
@@ -418,7 +423,12 @@ private fun BatteryPanel(state: BudsUiState, onRefresh: () -> Unit) {
 }
 
 @Composable
-private fun BatteryColumn(label: String, level: Int?, modifier: Modifier = Modifier) {
+private fun BatteryColumn(
+    label: String,
+    level: Int?,
+    modifier: Modifier = Modifier,
+    note: String? = null,
+) {
     val scheme = MaterialTheme.colorScheme
     val fraction = ((level ?: 0) / 100f).coerceIn(0f, 1f)
     Column(modifier) {
@@ -465,6 +475,16 @@ private fun BatteryColumn(label: String, level: Int?, modifier: Modifier = Modif
                     .fillMaxHeight()
                     .clip(CircleShape)
                     .background(if (level == null) scheme.outline else Amber),
+            )
+        }
+        if (note != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = note,
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
             )
         }
     }

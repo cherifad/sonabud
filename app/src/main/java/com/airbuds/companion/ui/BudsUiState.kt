@@ -19,6 +19,8 @@ data class BudsUiState(
     val deviceName: String? = null,
     val chipName: String? = null,
     val battery: BudsBattery = BudsBattery.Unknown,
+    /** When the firmware last reported the case level, null when unknown. */
+    val caseUpdatedAt: Long? = null,
     val anc: AncMode = AncMode.NoiseCancelling,
     val ancAvailable: Boolean = false,
     val batteryLoading: Boolean = false,
@@ -38,4 +40,21 @@ data class BudsUiState(
     /** Error to show, including a failure published by the repository. */
     val visibleError: BudsError?
         get() = error ?: (connection as? BudsConnection.Failed)?.error
+
+    /**
+     * True when the case level is only the last value the firmware sent.
+     *
+     * The case cannot be polled: it is reported in the `0x2100` status stream
+     * when the buds talk to it. After [CASE_STALE_MS] without a report the UI
+     * labels the value instead of presenting it as live.
+     */
+    fun caseIsStale(now: Long, thresholdMillis: Long = CASE_STALE_MS): Boolean =
+        battery.casePercent != null &&
+            caseUpdatedAt != null &&
+            now - caseUpdatedAt >= thresholdMillis
+
+    companion object {
+        /** Ten minutes without a case report is enough to call it "last seen". */
+        const val CASE_STALE_MS = 10 * 60 * 1000L
+    }
 }
