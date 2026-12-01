@@ -47,7 +47,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -85,9 +88,11 @@ fun HomeScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            // Insets sit outside the scroll: text must never run under the
+            // status bar or the navigation bar while the page moves.
             .statusBarsPadding()
             .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp),
     ) {
         Spacer(Modifier.height(16.dp))
@@ -228,21 +233,35 @@ private fun HomeHeader(
     state: BudsUiState,
     onOpenSettings: (() -> Unit)? = null,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Wordmark()
-        Spacer(Modifier.weight(1f))
-        StatusPill(
-            connected = state.connected,
-            busy = state.busy,
-        )
-        if (onOpenSettings != null) {
-            IconButton(onClick = onOpenSettings) {
-                Icon(
-                    imageVector = Icons.Filled.Settings,
-                    contentDescription = stringResource(R.string.settings_title),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    // At large text the wordmark, the status label and the gear do not fit on
+    // one line, so the status moves to its own row instead of squeezing them.
+    val stackStatus = LocalDensity.current.fontScale >= 1.3f
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Wordmark()
+            Spacer(Modifier.weight(1f))
+            if (!stackStatus) {
+                StatusPill(
+                    connected = state.connected,
+                    busy = state.busy,
                 )
             }
+            if (onOpenSettings != null) {
+                IconButton(onClick = onOpenSettings) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = stringResource(R.string.settings_title),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        if (stackStatus) {
+            Spacer(Modifier.height(8.dp))
+            StatusPill(
+                connected = state.connected,
+                busy = state.busy,
+            )
         }
     }
 }
@@ -250,11 +269,15 @@ private fun HomeHeader(
 @Composable
 private fun HeroPanel(state: BudsUiState, onPrimaryAction: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val actionLabel = stringResource(
+        if (state.connected) R.string.see_popup else R.string.connect_cta,
+    )
     Surface(
         onClick = onPrimaryAction,
         modifier = Modifier
             .fillMaxWidth()
-            .height(340.dp),
+            .height(340.dp)
+            .semantics { contentDescription = actionLabel },
         shape = RoundedCornerShape(36.dp),
         color = scheme.primaryContainer.copy(alpha = 0.45f),
         border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
@@ -318,13 +341,6 @@ private fun HeroPanel(state: BudsUiState, onPrimaryAction: () -> Unit) {
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(
-                            if (state.connected) R.string.see_popup else R.string.connect_cta,
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = scheme.primary,
-                    )
                     Spacer(Modifier.weight(1f))
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -607,6 +623,9 @@ private fun StatusPill(connected: Boolean, busy: Boolean) {
         connected -> Success
         else -> scheme.onSurfaceVariant
     }
+    // The green stays on the dot only: as text on a 10 % tint of itself it
+    // lands at 3.9:1, under the 4.5:1 floor.
+    val labelColor = if (busy || connected) scheme.onSurface else scheme.onSurfaceVariant
     Surface(
         shape = CircleShape,
         color = color.copy(alpha = 0.10f),
@@ -631,7 +650,7 @@ private fun StatusPill(connected: Boolean, busy: Boolean) {
                     },
                 ),
                 style = MaterialTheme.typography.labelSmall,
-                color = color,
+                color = labelColor,
             )
         }
     }
@@ -640,9 +659,8 @@ private fun StatusPill(connected: Boolean, busy: Boolean) {
 @Composable
 private fun SectionHeader(text: String) {
     Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        letterSpacing = 1.4.sp,
+        text = text,
+        style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 0.sp),
+        color = MaterialTheme.colorScheme.onSurface,
     )
 }
