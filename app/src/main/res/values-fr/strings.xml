@@ -175,6 +175,10 @@
     <string name="battery_loading">…</string>
     <string name="battery_reading">Lecture de la batterie des écouteurs…</string>
     <string name="settings_title">Réglages</string>
+    <string name="settings_theme">Thème</string>
+    <string name="theme_system">Système</string>
+    <string name="theme_light">Clair</string>
+    <string name="theme_dark">Sombre</string>
     <string name="settings_show_popup">Afficher la fiche des écouteurs à la connexion</string>
     <string name="settings_show_popup_hint">L\'ouvrir automatiquement quand les écouteurs sont prêts</string>
     <string name="settings_diagnostics">Diagnostic</string>

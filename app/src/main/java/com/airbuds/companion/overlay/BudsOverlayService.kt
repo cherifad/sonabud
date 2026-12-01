@@ -18,6 +18,7 @@ import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +47,8 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.airbuds.companion.MainActivity
 import com.airbuds.companion.R
+import com.airbuds.companion.data.preferences.AppPreferences
+import com.airbuds.companion.data.preferences.ThemeMode
 import com.airbuds.companion.domain.model.BudsBattery
 import com.airbuds.companion.domain.model.BudsConnection
 import com.airbuds.companion.model.AncMode
@@ -184,7 +187,13 @@ class BudsOverlayService : Service() {
                 ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
             )
             setContent {
-                BudsTheme {
+                val themeMode = remember { AppPreferences(this@BudsOverlayService).themeMode }
+                val darkTheme = when (themeMode) {
+                    ThemeMode.System -> isSystemInDarkTheme()
+                    ThemeMode.Light -> false
+                    ThemeMode.Dark -> true
+                }
+                BudsTheme(darkTheme = darkTheme) {
                     val state by BudsStateHolder.state.collectAsState()
                     val shown by cardShown.collectAsState()
                     val density = LocalDensity.current

@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -34,12 +35,38 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.airbuds.companion.BuildConfig
 import com.airbuds.companion.data.preferences.AppPreferences
+import com.airbuds.companion.data.preferences.ThemeMode
 import com.airbuds.companion.overlay.OverlayPermission
+import com.airbuds.companion.ui.theme.BudsTheme
 import com.airbuds.companion.data.preferences.OnboardingPreferences
 import kotlinx.coroutines.delay
 
 @Composable
 fun BudsApp() {
+    val context = LocalContext.current
+    val preferences = remember(context) { AppPreferences(context) }
+    var themeMode by rememberSaveable { mutableStateOf(preferences.themeMode) }
+    val darkTheme = when (themeMode) {
+        ThemeMode.System -> isSystemInDarkTheme()
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+    }
+    BudsTheme(darkTheme = darkTheme) {
+        BudsContent(
+            themeMode = themeMode,
+            onThemeModeChange = {
+                themeMode = it
+                preferences.themeMode = it
+            },
+        )
+    }
+}
+
+@Composable
+private fun BudsContent(
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
+) {
     val budsViewModel: BudsViewModel = viewModel()
     val state by budsViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -204,6 +231,8 @@ fun BudsApp() {
         )
         SettingsSheet(
             visible = showSettings,
+            themeMode = themeMode,
+            onThemeModeChange = onThemeModeChange,
             showPopupOnConnect = showPopupOnConnect,
             overlayGranted = remember(showSettings) { OverlayPermission.canDraw(context) },
             onOpenOverlaySettings = { OverlayPermission.openSettings(context) },

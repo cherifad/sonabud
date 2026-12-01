@@ -175,6 +175,10 @@
     <string name="battery_loading">…</string>
     <string name="battery_reading">Reading battery from the earbuds…</string>
     <string name="settings_title">Settings</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
     <string name="settings_show_popup">Show the earbud card on connect</string>
     <string name="settings_show_popup_hint">Open it automatically when the earbuds become ready</string>
     <string name="settings_diagnostics">Diagnostics</string>

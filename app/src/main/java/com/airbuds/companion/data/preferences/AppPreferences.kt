@@ -2,6 +2,9 @@ package com.airbuds.companion.data.preferences
 
 import android.content.Context
 
+/** How the app chooses its light/dark palette. */
+enum class ThemeMode { System, Light, Dark }
+
 /** App-wide preferences that are not tied to one accessory. */
 class AppPreferences(context: Context) {
 
@@ -20,8 +23,18 @@ class AppPreferences(context: Context) {
             preferences.edit().putBoolean(KEY_SHOW_POPUP, value).apply()
         }
 
+    /** System / Light / Dark; the reference design is the warm light palette. */
+    var themeMode: ThemeMode
+        get() = runCatching {
+            ThemeMode.valueOf(preferences.getString(KEY_THEME, ThemeMode.System.name)!!)
+        }.getOrDefault(ThemeMode.System)
+        set(value) {
+            preferences.edit().putString(KEY_THEME, value.name).apply()
+        }
+
     companion object {
         private const val PREFS = "sonabud_settings"
         private const val KEY_SHOW_POPUP = "show_popup_on_connect"
+        private const val KEY_THEME = "theme_mode"
     }
 }
