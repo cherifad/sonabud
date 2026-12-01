@@ -36,6 +36,8 @@ import com.airbuds.companion.domain.model.BudsConnection
 import com.airbuds.companion.domain.model.BudsError
 import com.airbuds.companion.model.AncMode
 import com.airbuds.companion.ui.BudsUiState
+import com.airbuds.companion.widget.BudsWidget
+import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -117,7 +119,13 @@ class BudsController private constructor(private val app: Application) {
         // The overlay service runs outside this ViewModel; publish the state and
         // wire its commands back to the session.
         scope.launch {
-            _uiState.collect { BudsStateHolder.state.value = it }
+            _uiState.collect { state ->
+                BudsStateHolder.state.value = state
+                // Push, do not poll: the widget is only re-rendered when the
+                // state actually changes (battery, mode, connection).
+                runCatching { BudsWidget().updateAll(app) }
+                    .onFailure { Log.w(TAG, "Widget update failed", it) }
+            }
         }
         BudsStateHolder.onAncSelected = { mode -> setAnc(mode) }
 

@@ -17,6 +17,8 @@
     <string name="battery_case_last_seen">Last seen %1$s</string>
     <string name="battery_low_channel_name">Battery alerts</string>
     <string name="battery_low_title">Battery low</string>
+    <string name="widget_description">Battery and listening mode</string>
+    <string name="widget_open">Open Sonabud</string>
     <string name="battery_left_short">Left</string>
     <string name="battery_right_short">Right</string>
     <string name="battery_percent">%1$d%%</string>

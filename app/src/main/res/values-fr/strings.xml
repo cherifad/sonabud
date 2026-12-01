@@ -17,6 +17,8 @@
     <string name="battery_case_last_seen">Dernier relevé %1$s</string>
     <string name="battery_low_channel_name">Alertes de batterie</string>
     <string name="battery_low_title">Batterie faible</string>
+    <string name="widget_description">Batterie et mode d\'écoute</string>
+    <string name="widget_open">Ouvrir Sonabud</string>
     <string name="battery_left_short">Gauche</string>
     <string name="battery_right_short">Droite</string>
     <string name="battery_percent">%1$d %%</string>
