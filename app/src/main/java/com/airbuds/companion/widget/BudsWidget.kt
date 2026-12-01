@@ -46,6 +46,7 @@ import com.airbuds.companion.model.AncMode
 import com.airbuds.companion.overlay.BudsStateHolder
 import com.airbuds.companion.session.BudsController
 import com.airbuds.companion.ui.BudsUiState
+import com.airbuds.companion.ui.iconRes
 import com.airbuds.companion.ui.labelRes
 
 /** Action key carrying the target ANC mode from a widget segment. */
@@ -302,13 +303,6 @@ private fun ModeIcon(mode: AncMode, label: String, selected: Boolean) {
             modifier = GlanceModifier.size(22.dp),
         )
     }
-}
-
-private fun AncMode.iconRes(): Int = when (this) {
-    AncMode.NoiseCancelling -> R.drawable.ic_mode_anc
-    AncMode.Transparency -> R.drawable.ic_mode_transparency
-    AncMode.Adaptive -> R.drawable.ic_mode_adaptive
-    AncMode.Off -> R.drawable.ic_mode_off
 }
 
 private fun batteryColor(level: Int?): ColorProvider = when {

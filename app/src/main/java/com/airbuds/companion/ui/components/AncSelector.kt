@@ -3,6 +3,7 @@ package com.airbuds.companion.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -13,11 +14,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -30,11 +33,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.airbuds.companion.model.AncMode
+import com.airbuds.companion.ui.iconRes
 import com.airbuds.companion.ui.labelRes
 
 /**
@@ -166,13 +171,25 @@ private fun AncSegment(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = stringResource(mode.labelRes()),
-            color = content.copy(alpha = if (enabled) 1f else 0.5f),
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                painter = painterResource(mode.iconRes()),
+                contentDescription = null,
+                tint = content.copy(alpha = if (enabled) 1f else 0.5f),
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = stringResource(mode.labelRes()),
+                color = content.copy(alpha = if (enabled) 1f else 0.5f),
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -205,6 +222,13 @@ private fun AncSelectorList(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(selected = active, onClick = null, enabled = enabled)
+                Spacer(Modifier.width(10.dp))
+                Icon(
+                    painter = painterResource(mode.iconRes()),
+                    contentDescription = null,
+                    tint = if (active) scheme.onSurface else scheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = stringResource(mode.labelRes()),
