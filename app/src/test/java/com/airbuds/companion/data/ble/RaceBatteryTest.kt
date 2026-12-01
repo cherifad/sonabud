@@ -141,6 +141,28 @@ class RaceBatteryTest {
     }
 
     @Test
+    fun `reads the level when the answer arrives as an indication`() = runTest {
+        lateinit var queue: RaceCommandQueue
+        val transport = RaceTransport { bytes ->
+            val request = RaceCodec.decode(bytes)
+            // AB157x: a one-byte response ack, then the real indication.
+            queue.onFrame(RaceFrame(RaceType.Response, request.commandId, byteArrayOf(0)))
+            queue.onFrame(
+                RaceFrame(
+                    RaceType.Indication,
+                    request.commandId,
+                    batteryPayload(level = 67),
+                ),
+            )
+        }
+        queue = RaceCommandQueue(transport)
+
+        val battery = RaceBatteryReader(queue).readChannel(channel = 1)
+
+        assertEquals(EarbudBattery(67), battery)
+    }
+
+    @Test
     fun `rejects an out-of-range peer id`() = runTest {
         val reader = RaceBatteryReader(FakeExecutor(response = batteryPayload(level = 50)))
 

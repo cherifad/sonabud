@@ -13,6 +13,8 @@ import com.airbuds.companion.data.ble.readUInt16Le
 import com.airbuds.companion.data.ble.writeUInt16Le
 import com.airbuds.companion.domain.model.BudsConnection
 import com.airbuds.companion.domain.model.BudsError
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -119,6 +121,25 @@ class BudsRepositoryTest {
     }
 
     @Test
+    fun `a battery read that finishes after detach does not republish levels`() = runTest {
+        val executor = GatedExecutor()
+        val repository = BudsRepository(BudsSession(executor))
+        repository.attach("AA:BB")
+        executor.gateBatteryReads = true
+
+        val read = launch { repository.refreshBattery() }
+        runCurrent()
+        assertTrue(executor.batteryReadStarted)
+
+        repository.detach()
+        executor.release.complete(Unit)
+        read.join()
+
+        assertNull(repository.snapshot.value)
+        assertEquals(BudsConnection.Disconnected, repository.connection.value)
+    }
+
+    @Test
     fun `markConnecting publishes the address`() {
         val repository = BudsRepository(BudsSession(FakeExecutor()))
 
@@ -193,4 +214,68 @@ private fun nvkeyResponse(data: ByteArray): RaceFrame {
     writeUInt16Le(payload, 0, data.size)
     data.copyInto(payload, destinationOffset = 2)
     return RaceFrame(RaceType.Response, RaceIds.NVKEY_READ, payload)
+}
+
+/** Emits ordinary answers but can hold a battery read open. */
+private class GatedExecutor : RaceCommandExecutor {
+    val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+    var gateBatteryReads = false
+    var batteryReadStarted = false
+
+    override suspend fun execute(request: RaceFrame): RaceFrame {
+        if (request.commandId == RaceIds.TWS_GET_BATTERY && gateBatteryReads) {
+            batteryReadStarted = true
+            release.await()
+        }
+        return when (request.commandId) {
+            RaceIds.NVKEY_READ -> when (val nvkeyId = readUInt16Le(request.payload, 0)) {
+                RaceIds.NVKEY_CHIP_NAME ->
+                    nvkeyResponse("AB1565".toByteArray(Charsets.US_ASCII))
+
+                RaceIds.NVKEY_DEVICE_TYPE_PRIMARY,
+                RaceIds.NVKEY_DEVICE_TYPE_FALLBACK,
+                -> nvkeyResponse(byteArrayOf(1, *ByteArray(38), 0))
+
+                RaceIds.NVKEY_NVDM_VERSION -> nvkeyResponse(byteArrayOf(0x0C))
+
+                RaceIds.NVKEY_AUDIO_CHANNEL -> nvkeyResponse(byteArrayOf(0, 2))
+
+                else -> error("Unexpected NVKEY 0x${nvkeyId.toString(16)}")
+            }
+
+            RaceIds.GET_ROLE ->
+                RaceFrame(RaceType.Response, RaceIds.GET_ROLE, byteArrayOf(0, 1))
+
+            RaceIds.GET_AVAILABLE_DESTINATIONS -> RaceFrame(
+                RaceType.Response,
+                RaceIds.GET_AVAILABLE_DESTINATIONS,
+                byteArrayOf(RaceIds.DESTINATION_TYPE_AWSPEER.toByte(), 9),
+            )
+
+            RaceIds.TWS_GET_BATTERY -> RaceFrame(
+                RaceType.Response,
+                RaceIds.TWS_GET_BATTERY,
+                byteArrayOf(0, 0, 70),
+            )
+
+            RaceIds.RELAY_PASS_TO_DST -> {
+                val inner = RaceFrame(
+                    RaceType.Response,
+                    RaceIds.TWS_GET_BATTERY,
+                    byteArrayOf(0, 0, 68),
+                )
+                RaceFrame(
+                    RaceType.Response,
+                    RaceIds.RELAY_PASS_TO_DST,
+                    byteArrayOf(
+                        RaceIds.DESTINATION_TYPE_AWSPEER.toByte(),
+                        request.payload[1],
+                    ) + RaceCodec.encode(inner),
+                )
+            }
+
+            else -> error("Unexpected command 0x${request.commandId.toString(16)}")
+        }
+    }
 }

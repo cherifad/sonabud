@@ -74,6 +74,39 @@ class RaceCommandQueueStatusTest {
     }
 
     @Test
+    fun `a request that opts in is completed by an indication`() = runTest {
+        lateinit var queue: RaceCommandQueue
+        val transport = RaceTransport { bytes ->
+            val request = RaceCodec.decode(bytes)
+            // AB157x answers 0x0CD6 with an indication, after a one-byte ack.
+            queue.onFrame(
+                RaceFrame(
+                    RaceType.Response,
+                    request.commandId,
+                    byteArrayOf(0x00),
+                ),
+            )
+            queue.onFrame(
+                RaceFrame(
+                    RaceType.Indication,
+                    request.commandId,
+                    byteArrayOf(0x00, 0x00, 0x45),
+                ),
+            )
+        }
+        queue = RaceCommandQueue(transport)
+
+        val answer = queue.execute(
+            RaceFrame(RaceType.Request, RaceIds.TWS_GET_BATTERY, byteArrayOf(0)),
+            accept = { it.payload.size >= 3 },
+            acceptIndication = true,
+        )
+
+        assertEquals(RaceType.Indication, answer.type)
+        assertEquals(0x45, answer.payload[2].toInt())
+    }
+
+    @Test
     fun `an indication never completes a pending request`() = runTest {
         val indications = mutableListOf<RaceFrame>()
         lateinit var queue: RaceCommandQueue
