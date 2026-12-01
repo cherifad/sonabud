@@ -640,9 +640,6 @@ class GattTransport(
         /** Sentinel RSSI for devices already connected to this phone. */
         const val CONNECTED_RSSI = Int.MAX_VALUE
 
-        /** Sentinel RSSI for the last device remembered from a previous session. */
-        const val LAST_RSSI = Int.MAX_VALUE - 1
-
         private const val TAG = "GattTransport"
         private const val RETRY_DELAY_MS = 350L
     }

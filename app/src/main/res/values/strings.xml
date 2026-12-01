@@ -83,8 +83,8 @@
     <string name="connect_paired_label">Paired</string>
     <string name="connect_connected">Connected to this phone</string>
     <string name="connect_connected_badge">Connected</string>
-    <string name="connect_last_used">Last used</string>
-    <string name="connect_last_used_badge">Last used</string>
+    <string name="connect_remembered">Remembered</string>
+    <string name="connect_remembered_badge">Remembered</string>
     <string name="connect_support_note">Sonabud works with Airoha/FlyCC earbuds only.</string>
     <string name="bluetooth_off">Bluetooth is off. Turn it on to find your earbuds.</string>
     <string name="bluetooth_enable">Turn on Bluetooth</string>

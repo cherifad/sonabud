@@ -2,6 +2,7 @@ package com.airbuds.companion.ui
 
 import com.airbuds.companion.data.ble.ScannedDevice
 import com.airbuds.companion.data.ble.YfySettingsSnapshot
+import com.airbuds.companion.data.preferences.RememberedDevice
 import com.airbuds.companion.domain.model.BudsBattery
 import com.airbuds.companion.domain.model.BudsConnection
 import com.airbuds.companion.domain.model.BudsError
@@ -14,7 +15,7 @@ data class BudsUiState(
     val devices: List<ScannedDevice> = emptyList(),
     val pairedDevices: List<ScannedDevice> = emptyList(),
     val connectedDevices: List<ScannedDevice> = emptyList(),
-    val lastDevice: ScannedDevice? = null,
+    val rememberedDevices: List<RememberedDevice> = emptyList(),
     val bluetoothEnabled: Boolean = true,
     val deviceName: String? = null,
     val chipName: String? = null,

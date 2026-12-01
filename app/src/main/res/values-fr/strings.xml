@@ -83,8 +83,8 @@
     <string name="connect_paired_label">Associé</string>
     <string name="connect_connected">Connecté à ce téléphone</string>
     <string name="connect_connected_badge">Connecté</string>
-    <string name="connect_last_used">Dernier utilisé</string>
-    <string name="connect_last_used_badge">Dernier</string>
+    <string name="connect_remembered">Mémorisés</string>
+    <string name="connect_remembered_badge">Mémorisé</string>
     <string name="connect_support_note">Sonabud fonctionne uniquement avec les écouteurs Airoha/FlyCC.</string>
     <string name="bluetooth_off">Le Bluetooth est désactivé. Activez-le pour trouver vos écouteurs.</string>
     <string name="bluetooth_enable">Activer le Bluetooth</string>

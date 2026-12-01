@@ -35,6 +35,8 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
     @SuppressLint("MissingPermission")
     fun connect(device: BluetoothDevice) = controller.connect(device)
 
+    fun connectRemembered(address: String) = controller.connectRemembered(address)
+
     fun retry() = controller.retry()
 
     fun disconnect() = controller.disconnect()

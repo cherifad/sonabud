@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.airbuds.companion.R
 import com.airbuds.companion.data.ble.BlePermissions
 import com.airbuds.companion.data.ble.ScannedDevice
+import com.airbuds.companion.data.preferences.RememberedDevice
 
 /**
  * Bottom sheet that requests Bluetooth permissions, scans for Airoha devices
@@ -51,6 +52,7 @@ fun ConnectSheet(
     onDismiss: () -> Unit,
     onScan: () -> Unit,
     onConnect: (ScannedDevice) -> Unit,
+    onConnectRemembered: (String) -> Unit,
     onEnableBluetooth: () -> Unit,
 ) {
     if (!visible) return
@@ -73,19 +75,18 @@ fun ConnectSheet(
     }
 
     val connected = state.connectedDevices
-    val last = state.lastDevice?.takeIf { device ->
-        connected.none { it.device.address == device.device.address }
-    }
+    val connectedAddresses = connected.map { it.device.address }.toSet()
+    val remembered = state.rememberedDevices.filterNot { it.address in connectedAddresses }
     val paired = state.pairedDevices.filterNot { device ->
-        connected.any { it.device.address == device.device.address } ||
-            last?.device?.address == device.device.address
+        device.device.address in connectedAddresses ||
+            remembered.any { it.address == device.device.address }
     }
     val nearby = state.devices.filterNot { device ->
-        connected.any { it.device.address == device.device.address } ||
+        device.device.address in connectedAddresses ||
             paired.any { it.device.address == device.device.address } ||
-            last?.device?.address == device.device.address
+            remembered.any { it.address == device.device.address }
     }
-    val empty = connected.isEmpty() && last == null &&
+    val empty = connected.isEmpty() && remembered.isEmpty() &&
         paired.isEmpty() && nearby.isEmpty()
 
     // A lazy list: a busy scan can return dozens of rows and the sheet should
@@ -222,15 +223,15 @@ fun ConnectSheet(
                         )
                     }
                 }
-                if (last != null) {
-                    item(key = "label-last") {
-                        SectionLabel(stringResource(R.string.connect_last_used))
+                if (remembered.isNotEmpty()) {
+                    item(key = "label-remembered") {
+                        SectionLabel(stringResource(R.string.connect_remembered))
                     }
-                    item(key = "last-${last.device.address}") {
-                        DeviceRow(
-                            device = last,
-                            badge = stringResource(R.string.connect_last_used_badge),
-                            onConnect = { onConnect(last) },
+                    items(remembered, key = { "remembered-${it.address}" }) { device ->
+                        RememberedRow(
+                            device = device,
+                            badge = stringResource(R.string.connect_remembered_badge),
+                            onConnect = { onConnectRemembered(device.address) },
                         )
                     }
                 }
@@ -288,6 +289,38 @@ private fun DeviceRow(device: ScannedDevice, badge: String, onConnect: () -> Uni
             )
             Text(
                 text = device.device.address,
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            text = badge,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+@Composable
+private fun RememberedRow(
+    device: RememberedDevice,
+    badge: String,
+    onConnect: () -> Unit,
+) {
+    OutlinedButton(
+        onClick = onConnect,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = device.name ?: stringResource(R.string.diagnostics_unknown_device),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = device.address,
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

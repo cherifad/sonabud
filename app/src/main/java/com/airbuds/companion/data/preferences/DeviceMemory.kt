@@ -1,6 +1,15 @@
 package com.airbuds.companion.data.preferences
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** An earbud that answered successfully before, most recent first. */
+data class RememberedDevice(
+    val address: String,
+    val name: String?,
+    val lastSeenAt: Long,
+)
 
 /** Battery levels cached for one device, with the time they were stored. */
 data class CachedBattery(
@@ -40,9 +49,20 @@ class DeviceMemory(context: Context) {
     }
 
     fun markSupported(address: String, name: String?) {
+        val previous = rememberedDevices().firstOrNull { it.address == address }
+        val remembered = (
+            listOf(
+                RememberedDevice(
+                    address = address,
+                    name = name ?: previous?.name,
+                    lastSeenAt = System.currentTimeMillis(),
+                ),
+            ) + rememberedDevices().filterNot { it.address == address }
+            ).take(MAX_REMEMBERED)
         preferences.edit()
             .putString(KEY_LAST_ADDRESS, address)
             .putString(KEY_LAST_NAME, name)
+            .putString(KEY_REMEMBERED, encodeRemembered(remembered))
             .putStringSet(KEY_UNSUPPORTED, unsupported() - address)
             .apply()
     }
@@ -50,7 +70,45 @@ class DeviceMemory(context: Context) {
     fun markUnsupported(address: String) {
         preferences.edit()
             .putStringSet(KEY_UNSUPPORTED, unsupported() + address)
+            .putString(
+                KEY_REMEMBERED,
+                encodeRemembered(rememberedDevices().filterNot { it.address == address }),
+            )
             .apply()
+    }
+
+    /** Earbuds that connected successfully, most recent first. */
+    fun rememberedDevices(): List<RememberedDevice> {
+        val raw = preferences.getString(KEY_REMEMBERED, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    val address = item.optString("address").takeIf { it.isNotEmpty() } ?: continue
+                    add(
+                        RememberedDevice(
+                            address = address,
+                            name = item.optString("name").takeIf { it.isNotEmpty() },
+                            lastSeenAt = item.optLong("at"),
+                        ),
+                    )
+                }
+            }.sortedByDescending { it.lastSeenAt }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeRemembered(devices: List<RememberedDevice>): String {
+        val array = JSONArray()
+        devices.forEach { device ->
+            array.put(
+                JSONObject()
+                    .put("address", device.address)
+                    .put("name", device.name ?: "")
+                    .put("at", device.lastSeenAt),
+            )
+        }
+        return array.toString()
     }
 
     fun isUnsupported(address: String): Boolean = address in unsupported()
@@ -94,6 +152,12 @@ class DeviceMemory(context: Context) {
                 .remove(batteryKey(address, "case"))
                 .remove(batteryKey(address, "at"))
             editor.putStringSet(KEY_UNSUPPORTED, unsupported() - address)
+            editor.putString(
+                KEY_REMEMBERED,
+                encodeRemembered(rememberedDevices().filterNot { it.address == address }),
+            )
+        } else {
+            editor.putString(KEY_REMEMBERED, encodeRemembered(emptyList()))
         }
         if (address == null || address == lastAddress) {
             editor.remove(KEY_LAST_ADDRESS).remove(KEY_LAST_NAME)
@@ -114,6 +178,8 @@ class DeviceMemory(context: Context) {
         private const val KEY_LAST_NAME = "last_device_name"
         private const val KEY_UNSUPPORTED = "unsupported_devices"
         private const val KEY_AUTO_CONNECT = "auto_connect_enabled"
+        private const val KEY_REMEMBERED = "remembered_devices"
+        private const val MAX_REMEMBERED = 8
 
         /**
          * Older values are ignored: a level from the last session is only a

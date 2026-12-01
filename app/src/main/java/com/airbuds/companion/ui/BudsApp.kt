@@ -275,6 +275,7 @@ private fun BudsContent(
             onDismiss = budsViewModel::hideConnectSheet,
             onScan = budsViewModel::scan,
             onConnect = { device -> budsViewModel.connect(device.device) },
+            onConnectRemembered = budsViewModel::connectRemembered,
             onEnableBluetooth = {
                 enableBluetooth.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
             },

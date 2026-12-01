@@ -225,14 +225,6 @@ class BudsController private constructor(private val app: Application) {
             .filterNot { memory.isUnsupported(it.device.address) }
         val paired = gatt.bondedDevices()
             .filterNot { memory.isUnsupported(it.device.address) }
-        val lastAddress = memory.lastAddress
-        val last = lastAddress
-            ?.let { gatt.remoteDevice(it) }
-            ?.let { ScannedDevice(it, memory.lastName, GattTransport.LAST_RSSI) }
-            ?.takeIf { candidate ->
-                connected.none { it.device.address == candidate.device.address } &&
-                    paired.none { it.device.address == candidate.device.address }
-            }
 
         _uiState.update {
             it.copy(
@@ -241,7 +233,7 @@ class BudsController private constructor(private val app: Application) {
                 bluetoothEnabled = gatt.isBluetoothEnabled(),
                 connectedDevices = connected,
                 pairedDevices = paired,
-                lastDevice = last,
+                rememberedDevices = memory.rememberedDevices(),
             )
         }
     }
@@ -293,6 +285,12 @@ class BudsController private constructor(private val app: Application) {
 
     @SuppressLint("MissingPermission")
     fun connect(device: BluetoothDevice) = connect(device, silent = false)
+
+    /** Connects a device picked from the remembered list. */
+    fun connectRemembered(address: String) {
+        val device = gatt.remoteDevice(address) ?: return
+        connect(device)
+    }
 
     /**
      * @param silent automatic attempt: a failure returns to "Not connected"
