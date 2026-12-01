@@ -31,6 +31,9 @@ release.jks*
 .skills/
 
 /.unslop-anything
+/node_modules
+package-lock.json
+package.json
 
 # On-device validation evidence (can contain device addresses and traffic)
 device-tests/
