@@ -15,6 +15,8 @@
     <string name="battery_right">Right earbud</string>
     <string name="battery_case">Case</string>
     <string name="battery_case_last_seen">Last seen %1$s</string>
+    <string name="battery_low_channel_name">Battery alerts</string>
+    <string name="battery_low_title">Battery low</string>
     <string name="battery_left_short">Left</string>
     <string name="battery_right_short">Right</string>
     <string name="battery_percent">%1$d%%</string>
@@ -93,6 +95,7 @@
     <string name="battery_earbud_two">Earbud 2</string>
     <string name="battery_unavailable">Battery unavailable — tap to refresh</string>
     <string name="anc_unavailable">Connect your earbuds to change the listening mode.</string>
+    <string name="anc_change_rejected">The earbuds didn\'t change mode. Put both earbuds in your ears and try again.</string>
     <string name="anc_unavailable_connected">ANC state unavailable. Pick a mode to apply it.</string>
     <string name="status_not_connected">Not connected</string>
     <string name="status_connecting">Connecting…</string>
@@ -167,6 +170,13 @@
     <string name="settings_bluetooth_hint">Opens Android Bluetooth settings</string>
     <string name="settings_this_device">this device</string>
     <string name="settings_version">Sonabud %1$s</string>
+    <string name="tile_open_hint">Tap to open</string>
+    <string name="shortcut_card">Open card</string>
+    <string name="shortcut_card_long">Battery and listening mode</string>
+    <string name="shortcut_noise">Noise control</string>
+    <string name="shortcut_noise_long">Change the listening mode</string>
+    <string name="shortcut_connect">Connect</string>
+    <string name="shortcut_connect_long">Find and connect earbuds</string>
     <string name="settings_overlay">Show over other apps</string>
     <string name="settings_overlay_on">Granted — the card can appear outside the app</string>
     <string name="settings_overlay_off">Not granted — allow Sonabud in Android settings</string>

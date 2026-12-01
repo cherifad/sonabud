@@ -608,7 +608,9 @@ class BudsController private constructor(private val app: Application) {
         Log.d(TAG, "setAnc($mode)")
         val previous = _uiState.value.anc
         ancJob?.cancel()
-        _uiState.update { it.copy(anc = mode, error = null) }
+        _uiState.update {
+            it.copy(anc = mode, error = null, ancChangeRejected = false)
+        }
         ancJob = scope.launch {
             try {
                 session.setAnc(mode)
@@ -623,8 +625,13 @@ class BudsController private constructor(private val app: Application) {
                     delay(ANC_SETTLE_MS)
                     actual = session.readAncState()?.mode
                 }
+                val rejected = actual != null && actual != mode
                 _uiState.update {
-                    it.copy(anc = actual ?: mode, ancAvailable = true)
+                    it.copy(
+                        anc = actual ?: mode,
+                        ancAvailable = true,
+                        ancChangeRejected = rejected,
+                    )
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -759,6 +766,7 @@ class BudsController private constructor(private val app: Application) {
                 batteryLoading = false,
                 caseUpdatedAt = null,
                 ancAvailable = false,
+                ancChangeRejected = false,
                 settings = null,
                 eqIndex = null,
             )
@@ -895,7 +903,9 @@ class BudsController private constructor(private val app: Application) {
     private fun onIndication(frame: RaceFrame) {
         // 0x2100/0x0D event 8 carries mode changes made with the earbud button.
         YfyProtocol.ancModeFromStatus(frame.payload)?.let { mode ->
-            _uiState.update { it.copy(anc = mode, ancAvailable = true) }
+            _uiState.update {
+                it.copy(anc = mode, ancAvailable = true, ancChangeRejected = false)
+            }
         }
         // Opening the case is the moment the card is expected.
         YfyProtocol.lidOpenFromStatus(frame.payload)?.let { open ->

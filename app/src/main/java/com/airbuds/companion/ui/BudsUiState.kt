@@ -23,6 +23,8 @@ data class BudsUiState(
     val caseUpdatedAt: Long? = null,
     val anc: AncMode = AncMode.NoiseCancelling,
     val ancAvailable: Boolean = false,
+    /** The firmware kept its old mode: usually because the buds are not worn. */
+    val ancChangeRejected: Boolean = false,
     val batteryLoading: Boolean = false,
     val settings: YfySettingsSnapshot? = null,
     val eqIndex: Int? = null,

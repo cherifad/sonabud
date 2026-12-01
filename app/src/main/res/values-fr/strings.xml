@@ -15,6 +15,8 @@
     <string name="battery_right">Écouteur droit</string>
     <string name="battery_case">Boîtier</string>
     <string name="battery_case_last_seen">Dernier relevé %1$s</string>
+    <string name="battery_low_channel_name">Alertes de batterie</string>
+    <string name="battery_low_title">Batterie faible</string>
     <string name="battery_left_short">Gauche</string>
     <string name="battery_right_short">Droite</string>
     <string name="battery_percent">%1$d %%</string>
@@ -93,6 +95,7 @@
     <string name="battery_earbud_two">Écouteur 2</string>
     <string name="battery_unavailable">Batterie indisponible — appuyez pour rafraîchir</string>
     <string name="anc_unavailable">Connectez vos écouteurs pour changer le mode d\'écoute.</string>
+    <string name="anc_change_rejected">Les écouteurs n\'ont pas changé de mode. Mettez les deux écouteurs dans vos oreilles et réessayez.</string>
     <string name="anc_unavailable_connected">État ANC indisponible. Choisissez un mode pour l\'appliquer.</string>
     <string name="status_not_connected">Non connecté</string>
     <string name="status_connecting">Connexion…</string>
@@ -167,6 +170,13 @@
     <string name="settings_bluetooth_hint">Ouvre les réglages Bluetooth d\'Android</string>
     <string name="settings_this_device">cet appareil</string>
     <string name="settings_version">Sonabud %1$s</string>
+    <string name="tile_open_hint">Touchez pour ouvrir</string>
+    <string name="shortcut_card">Ouvrir la fiche</string>
+    <string name="shortcut_card_long">Batterie et mode d\'écoute</string>
+    <string name="shortcut_noise">Contrôle du bruit</string>
+    <string name="shortcut_noise_long">Changer le mode d\'écoute</string>
+    <string name="shortcut_connect">Connecter</string>
+    <string name="shortcut_connect_long">Rechercher et connecter les écouteurs</string>
     <string name="settings_overlay">Afficher par-dessus les autres applications</string>
     <string name="settings_overlay_on">Autorisé — la fiche peut apparaître hors de l\'application</string>
     <string name="settings_overlay_off">Non autorisé — autorisez Sonabud dans les réglages Android</string>

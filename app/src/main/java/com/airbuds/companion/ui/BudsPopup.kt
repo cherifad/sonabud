@@ -282,6 +282,14 @@ internal fun BudsPopupCard(
                 onSelect = onAncChange,
                 enabled = state.connected,
             )
+            if (state.ancChangeRejected) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.anc_change_rejected),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.error,
+                )
+            }
             Spacer(Modifier.height(8.dp))
         }
     }

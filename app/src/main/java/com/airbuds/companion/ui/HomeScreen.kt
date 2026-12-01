@@ -143,6 +143,14 @@ fun HomeScreen(
             onSelect = onAncChange,
             enabled = state.connected,
         )
+        if (state.ancChangeRejected) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.anc_change_rejected),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         Spacer(Modifier.height(34.dp))
         SectionHeader(stringResource(R.string.features_title))
         Spacer(Modifier.height(6.dp))
