@@ -48,6 +48,9 @@ private const val STACK_ABOVE_FONT_SCALE = 1.2f
 /**
  * Picks the noise-control mode.
  *
+ * [selected] is null while no mode is known — disconnected, or a firmware that
+ * answers nothing — so the control never claims a mode nobody reported.
+ *
  * Below [STACK_ABOVE_FONT_SCALE] this is a soft segmented control: the sliding
  * pill and flat surface read closer to iOS while staying theme-driven. Above
  * it the same three choices stack into a radio list, because two-line wrapping
@@ -55,7 +58,7 @@ private const val STACK_ABOVE_FONT_SCALE = 1.2f
  */
 @Composable
 fun AncSelector(
-    selected: AncMode,
+    selected: AncMode?,
     onSelect: (AncMode) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
@@ -79,7 +82,7 @@ fun AncSelector(
 
 @Composable
 private fun AncSelectorSegments(
-    selected: AncMode,
+    selected: AncMode?,
     onSelect: (AncMode) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
@@ -144,7 +147,7 @@ private fun AncSelectorSegments(
 
 @Composable
 private fun AncSelectorList(
-    selected: AncMode,
+    selected: AncMode?,
     onSelect: (AncMode) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,

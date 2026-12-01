@@ -279,7 +279,8 @@ internal fun BudsPopupCard(
             )
             Spacer(Modifier.height(10.dp))
             AncSelector(
-                selected = state.anc,
+                // No mode is shown as chosen until the earbuds report one.
+                selected = state.anc.takeIf { state.ancAvailable },
                 onSelect = onAncChange,
                 enabled = state.connected,
             )
