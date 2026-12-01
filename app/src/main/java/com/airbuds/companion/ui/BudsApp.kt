@@ -234,7 +234,10 @@ private fun BudsContent(
         SettingsSheet(
             visible = showSettings,
             themeMode = themeMode,
-            onThemeModeChange = onThemeModeChange,
+            onThemeModeChange = { mode ->
+                onThemeModeChange(mode)
+                budsViewModel.refreshWidgets()
+            },
             showPopupOnConnect = showPopupOnConnect,
             overlayGranted = remember(showSettings) { OverlayPermission.canDraw(context) },
             onOpenOverlaySettings = { OverlayPermission.openSettings(context) },

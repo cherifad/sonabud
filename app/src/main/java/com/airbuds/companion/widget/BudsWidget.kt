@@ -3,6 +3,7 @@ package com.airbuds.companion.widget
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -13,6 +14,7 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.ColorFilter
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
@@ -42,12 +44,22 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.airbuds.companion.MainActivity
 import com.airbuds.companion.R
+import com.airbuds.companion.data.preferences.AppPreferences
+import com.airbuds.companion.data.preferences.ThemeMode
 import com.airbuds.companion.model.AncMode
 import com.airbuds.companion.overlay.BudsStateHolder
 import com.airbuds.companion.session.BudsController
 import com.airbuds.companion.ui.BudsUiState
 import com.airbuds.companion.ui.iconRes
 import com.airbuds.companion.ui.labelRes
+import com.airbuds.companion.ui.theme.Amber
+import com.airbuds.companion.ui.theme.AmberInk
+import com.airbuds.companion.ui.theme.AmberSoft
+import com.airbuds.companion.ui.theme.Brick
+import com.airbuds.companion.ui.theme.Espresso
+import com.airbuds.companion.ui.theme.SchemeDark
+import com.airbuds.companion.ui.theme.SchemeLight
+import com.airbuds.companion.ui.theme.Success
 
 /** Action key carrying the target ANC mode from a widget segment. */
 val ANC_MODE_KEY = ActionParameters.Key<String>("anc_mode")
@@ -70,8 +82,13 @@ class AncActionCallback : ActionCallback {
 }
 
 /**
- * Home-screen card in the app's editorial style: cream surface, outline,
- * serif title, status pill and the same segmented control as the app.
+ * Home-screen card in the app's editorial style: warm surface, outline, serif
+ * title, status pill and the same mode icons as the app.
+ *
+ * The palette follows the in-app theme setting (System / Light / Dark), not just
+ * the system night mode, so the card matches the app. Glance has no tintable
+ * surfaces, so the card background is one of two shape drawables and the icons
+ * are tinted with [ColorFilter].
  *
  * The widget is pushed from the controller's state flow and observes it with
  * collectAsState, so it recomposes without waiting for a new remote session.
@@ -89,6 +106,10 @@ class BudsWidget : GlanceAppWidget() {
         val caseLabel = context.getString(R.string.battery_case)
         val openIntent = Intent(context, MainActivity::class.java)
         provideContent {
+            // Read the palette here, not in provideGlance: Glance reuses the
+            // session's composable for later updates, so a value captured
+            // outside would freeze the first render's theme.
+            val palette = widgetPalette(context)
             val state by BudsStateHolder.state.collectAsState()
             WidgetContent(
                 state = state,
@@ -101,6 +122,7 @@ class BudsWidget : GlanceAppWidget() {
                 rightLabel = rightLabel,
                 caseLabel = caseLabel,
                 openIntent = openIntent,
+                palette = palette,
             )
         }
     }
@@ -108,6 +130,21 @@ class BudsWidget : GlanceAppWidget() {
 
 class BudsWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = BudsWidget()
+}
+
+/**
+ * Picks the card colours from the app preference, falling back to the system
+ * night mode for [ThemeMode.System].
+ */
+private fun widgetPalette(context: Context): WidgetPalette {
+    val night = context.resources.configuration.uiMode and
+        Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    val dark = when (AppPreferences(context).themeMode) {
+        ThemeMode.System -> night
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+    }
+    return if (dark) DarkPalette else LightPalette
 }
 
 @Composable
@@ -122,11 +159,12 @@ private fun WidgetContent(
     rightLabel: String,
     caseLabel: String,
     openIntent: Intent,
+    palette: WidgetPalette,
 ) {
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(ImageProvider(R.drawable.widget_background))
+            .background(ImageProvider(palette.backgroundRes))
             .padding(12.dp),
     ) {
         Row(
@@ -137,7 +175,7 @@ private fun WidgetContent(
                 text = state.deviceName ?: appName,
                 modifier = GlanceModifier.defaultWeight(),
                 style = TextStyle(
-                    color = WidgetInk,
+                    color = palette.ink,
                     fontSize = 20.sp,
                     fontFamily = FontFamily("serif"),
                     fontWeight = FontWeight.Normal,
@@ -147,12 +185,13 @@ private fun WidgetContent(
             StatusPill(
                 label = if (state.connected) connectedLabel else notConnectedLabel,
                 connected = state.connected,
+                palette = palette,
             )
             Spacer(GlanceModifier.width(6.dp))
             Box(
                 modifier = GlanceModifier
                     .size(32.dp)
-                    .background(WidgetSoft)
+                    .background(palette.soft)
                     .cornerRadius(16.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -174,7 +213,7 @@ private fun WidgetContent(
                     .clickable(actionStartActivity(openIntent))
                     .padding(vertical = 4.dp),
                 style = TextStyle(
-                    color = WidgetAccent,
+                    color = palette.accent,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                 ),
@@ -190,16 +229,19 @@ private fun WidgetContent(
                 label = leftLabel,
                 level = state.battery.displayLeftPercent,
                 modifier = GlanceModifier.defaultWeight(),
+                palette = palette,
             )
             Battery(
                 label = rightLabel,
                 level = state.battery.displayRightPercent,
                 modifier = GlanceModifier.defaultWeight(),
+                palette = palette,
             )
             Battery(
                 label = caseLabel,
                 level = state.battery.casePercent,
                 modifier = GlanceModifier.defaultWeight(),
+                palette = palette,
             )
         }
 
@@ -215,7 +257,7 @@ private fun WidgetContent(
                     text = labels[mode] ?: mode.name,
                     modifier = GlanceModifier.defaultWeight(),
                     style = TextStyle(
-                        color = WidgetAccent,
+                        color = palette.accent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                     ),
@@ -223,7 +265,7 @@ private fun WidgetContent(
                 )
                 Row(
                     modifier = GlanceModifier
-                        .background(WidgetTrack)
+                        .background(palette.track)
                         .cornerRadius(14.dp)
                         .padding(3.dp),
                 ) {
@@ -232,6 +274,7 @@ private fun WidgetContent(
                             mode = item,
                             label = labels[item] ?: item.name,
                             selected = item == mode,
+                            palette = palette,
                         )
                     }
                 }
@@ -241,10 +284,10 @@ private fun WidgetContent(
 }
 
 @Composable
-private fun StatusPill(label: String, connected: Boolean) {
+private fun StatusPill(label: String, connected: Boolean, palette: WidgetPalette) {
     Row(
         modifier = GlanceModifier
-            .background(if (connected) WidgetStatusBg else WidgetTrack)
+            .background(if (connected) palette.statusBg else palette.track)
             .cornerRadius(20.dp)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -252,30 +295,35 @@ private fun StatusPill(label: String, connected: Boolean) {
         Box(
             modifier = GlanceModifier
                 .size(6.dp)
-                .background(if (connected) WidgetGreen else WidgetMuted)
+                .background(if (connected) palette.green else palette.muted)
                 .cornerRadius(3.dp),
         ) {}
         Spacer(GlanceModifier.width(4.dp))
         Text(
             text = label,
-            style = TextStyle(color = WidgetInk, fontSize = 10.sp),
+            style = TextStyle(color = palette.ink, fontSize = 10.sp),
             maxLines = 1,
         )
     }
 }
 
 @Composable
-private fun Battery(label: String, level: Int?, modifier: GlanceModifier) {
+private fun Battery(
+    label: String,
+    level: Int?,
+    modifier: GlanceModifier,
+    palette: WidgetPalette,
+) {
     Column(modifier) {
         Text(
             text = label.uppercase(),
-            style = TextStyle(color = WidgetMuted, fontSize = 9.sp),
+            style = TextStyle(color = palette.muted, fontSize = 9.sp),
             maxLines = 1,
         )
         Text(
             text = level?.let { "$it%" } ?: "—",
             style = TextStyle(
-                color = batteryColor(level),
+                color = batteryColor(level, palette),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
             ),
@@ -284,11 +332,16 @@ private fun Battery(label: String, level: Int?, modifier: GlanceModifier) {
 }
 
 @Composable
-private fun ModeIcon(mode: AncMode, label: String, selected: Boolean) {
+private fun ModeIcon(
+    mode: AncMode,
+    label: String,
+    selected: Boolean,
+    palette: WidgetPalette,
+) {
     Box(
         modifier = GlanceModifier
             .size(42.dp)
-            .background(if (selected) WidgetSurface else WidgetTrack)
+            .background(if (selected) palette.surface else palette.track)
             .cornerRadius(11.dp)
             .clickable(
                 actionRunCallback<AncActionCallback>(
@@ -301,25 +354,63 @@ private fun ModeIcon(mode: AncMode, label: String, selected: Boolean) {
             provider = ImageProvider(mode.iconRes()),
             contentDescription = label,
             modifier = GlanceModifier.size(22.dp),
+            // The drawables are ink-coloured; tinting keeps one asset per mode.
+            colorFilter = ColorFilter.tint(palette.ink),
         )
     }
 }
 
-private fun batteryColor(level: Int?): ColorProvider = when {
-    level == null -> WidgetMuted
-    level <= 10 -> WidgetRed
-    level <= 20 -> WidgetAmber
-    else -> WidgetGreen
+private fun batteryColor(level: Int?, palette: WidgetPalette): ColorProvider = when {
+    level == null -> palette.muted
+    level <= 10 -> palette.red
+    level <= 20 -> palette.amber
+    else -> palette.green
 }
 
-// App palette: cream surfaces, warm ink and the same accent/success colours.
-private val WidgetInk = ColorProvider(Color(0xFF201B15))
-private val WidgetMuted = ColorProvider(Color(0xFF6B6154))
-private val WidgetAccent = ColorProvider(Color(0xFFA85E17))
-private val WidgetSurface = ColorProvider(Color(0xFFFFFCF7))
-private val WidgetTrack = ColorProvider(Color(0xFFEDE6DA))
-private val WidgetSoft = ColorProvider(Color(0xFFF6DDBE))
-private val WidgetStatusBg = ColorProvider(Color(0xFFE3E8DC))
-private val WidgetGreen = ColorProvider(Color(0xFF4E7A4B))
-private val WidgetAmber = ColorProvider(Color(0xFFD98324))
-private val WidgetRed = ColorProvider(Color(0xFFB3412E))
+/**
+ * Colours of one card variant.
+ *
+ * The light values are the app's reference palette; the dark ones mirror
+ * `SchemeDark`, so the card stays a warm charcoal rather than an OLED black.
+ */
+private data class WidgetPalette(
+    val ink: ColorProvider,
+    val muted: ColorProvider,
+    val accent: ColorProvider,
+    val surface: ColorProvider,
+    val track: ColorProvider,
+    val soft: ColorProvider,
+    val statusBg: ColorProvider,
+    val green: ColorProvider,
+    val amber: ColorProvider,
+    val red: ColorProvider,
+    val backgroundRes: Int,
+)
+
+private val LightPalette = WidgetPalette(
+    ink = ColorProvider(Espresso),
+    muted = ColorProvider(SchemeLight.onSurfaceVariant),
+    accent = ColorProvider(AmberInk),
+    surface = ColorProvider(SchemeLight.surface),
+    track = ColorProvider(SchemeLight.surfaceVariant),
+    soft = ColorProvider(AmberSoft),
+    statusBg = ColorProvider(SchemeLight.secondaryContainer),
+    green = ColorProvider(Success),
+    amber = ColorProvider(Amber),
+    red = ColorProvider(Brick),
+    backgroundRes = R.drawable.widget_background,
+)
+
+private val DarkPalette = WidgetPalette(
+    ink = ColorProvider(SchemeDark.onSurface),
+    muted = ColorProvider(SchemeDark.onSurfaceVariant),
+    accent = ColorProvider(SchemeDark.primary),
+    surface = ColorProvider(SchemeDark.surfaceContainerHighest),
+    track = ColorProvider(SchemeDark.surfaceContainerHigh),
+    soft = ColorProvider(SchemeDark.primaryContainer),
+    statusBg = ColorProvider(SchemeDark.secondaryContainer),
+    green = ColorProvider(SchemeDark.secondary),
+    amber = ColorProvider(Amber),
+    red = ColorProvider(SchemeDark.error),
+    backgroundRes = R.drawable.widget_background_dark,
+)

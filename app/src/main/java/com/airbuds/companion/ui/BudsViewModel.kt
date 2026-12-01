@@ -70,6 +70,8 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun renameDevice(name: String) = controller.renameDevice(name)
 
+    fun refreshWidgets() = controller.refreshWidgets()
+
     fun toggleFindMe() = controller.toggleFindMe()
 
     fun stopFindMe() = controller.stopFindMe()

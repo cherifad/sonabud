@@ -939,6 +939,19 @@ class BudsController private constructor(private val app: Application) {
         _uiState.update { it.copy(error = null) }
     }
 
+    /**
+     * Re-renders the home-screen widgets.
+     *
+     * The card palette follows the in-app theme, and a preference change does
+     * not touch the session state that normally drives the widget.
+     */
+    fun refreshWidgets() {
+        scope.launch {
+            runCatching { BudsWidget().updateAll(app) }
+                .onFailure { Log.w(TAG, "Widget refresh failed", it) }
+        }
+    }
+
     /** Re-reads battery and ANC on the current connection. */
     fun refresh() {
         if (!_uiState.value.connected) return
