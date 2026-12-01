@@ -28,6 +28,7 @@
 
     <string name="anc_noise_cancelling">Noise Cancelling</string>
     <string name="anc_transparency">Transparency</string>
+    <string name="anc_adaptive">Adaptive</string>
     <string name="anc_off">Off</string>
 
     <string name="listening_mode">Listening mode</string>

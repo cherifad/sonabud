@@ -12,5 +12,6 @@ import com.airbuds.companion.model.AncMode
 internal fun AncMode.labelRes(): Int = when (this) {
     AncMode.NoiseCancelling -> R.string.anc_noise_cancelling
     AncMode.Transparency -> R.string.anc_transparency
+    AncMode.Adaptive -> R.string.anc_adaptive
     AncMode.Off -> R.string.anc_off
 }

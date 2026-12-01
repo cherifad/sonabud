@@ -32,6 +32,7 @@ class YfyProtocolTest {
         assertEquals(1, YfyProtocol.ancModeValue(AncMode.Off))
         assertEquals(2, YfyProtocol.ancModeValue(AncMode.NoiseCancelling))
         assertEquals(3, YfyProtocol.ancModeValue(AncMode.Transparency))
+        assertEquals(4, YfyProtocol.ancModeValue(AncMode.Adaptive))
     }
 
     @Test
@@ -39,8 +40,7 @@ class YfyProtocolTest {
         assertEquals(AncMode.Off, YfyProtocol.ancModeFromValue(1))
         assertEquals(AncMode.NoiseCancelling, YfyProtocol.ancModeFromValue(2))
         assertEquals(AncMode.Transparency, YfyProtocol.ancModeFromValue(3))
-        // Adaptive is surfaced as noise cancelling until the UI has a slot for it.
-        assertEquals(AncMode.NoiseCancelling, YfyProtocol.ancModeFromValue(4))
+        assertEquals(AncMode.Adaptive, YfyProtocol.ancModeFromValue(4))
         assertNull(YfyProtocol.ancModeFromValue(9))
     }
 
@@ -91,7 +91,7 @@ class YfyProtocolTest {
             YfyProtocol.ancModeFromStatus(byteArrayOf(0x0D.toByte(), 0x08.toByte(), 0x02.toByte())),
         )
         assertEquals(
-            AncMode.NoiseCancelling,
+            AncMode.Adaptive,
             YfyProtocol.ancModeFromStatus(byteArrayOf(0x0D.toByte(), 0x08.toByte(), 0x04.toByte())),
         )
         assertEquals(

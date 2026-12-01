@@ -120,24 +120,20 @@ object YfyProtocol {
         )
     }
 
-    /** Maps the domain mode to the firmware value (Adaptive has no Sonabud mode). */
+    /** Maps the domain mode to the firmware value. */
     fun ancModeValue(mode: AncMode): Int = when (mode) {
         AncMode.Off -> ANC_OFF
         AncMode.NoiseCancelling -> ANC_ON
         AncMode.Transparency -> ANC_TRANSPARENCY
+        AncMode.Adaptive -> ANC_ADAPTIVE
     }
 
-    /**
-     * Maps a firmware ANC value to the domain mode.
-     *
-     * Adaptive (4) is surfaced as noise cancelling: the firmware keeps adapting
-     * the cancellation level, which is the closest user-visible behaviour until
-     * the UI grows an explicit Adaptive entry.
-     */
+    /** Maps a firmware ANC value to the domain mode. */
     fun ancModeFromValue(value: Int): AncMode? = when (value) {
         ANC_OFF -> AncMode.Off
-        ANC_ON, ANC_ADAPTIVE -> AncMode.NoiseCancelling
+        ANC_ON -> AncMode.NoiseCancelling
         ANC_TRANSPARENCY -> AncMode.Transparency
+        ANC_ADAPTIVE -> AncMode.Adaptive
         else -> null
     }
 

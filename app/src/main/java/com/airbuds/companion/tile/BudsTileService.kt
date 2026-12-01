@@ -43,7 +43,8 @@ class BudsTileService : TileService() {
             val next = when (state.anc) {
                 AncMode.Off -> AncMode.NoiseCancelling
                 AncMode.NoiseCancelling -> AncMode.Transparency
-                AncMode.Transparency -> AncMode.Off
+                AncMode.Transparency -> AncMode.Adaptive
+                AncMode.Adaptive -> AncMode.Off
             }
             applyMode(next)
             // Optimistic subtitle; the controller confirms the firmware state.

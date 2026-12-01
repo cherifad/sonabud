@@ -37,7 +37,7 @@ class YfyAncControllerTest {
 
         val state = YfyAncController(executor).readState()
 
-        assertEquals(AncMode.NoiseCancelling, state?.mode)
+        assertEquals(AncMode.Adaptive, state?.mode)
         assertEquals(2, state?.filter)
     }
 

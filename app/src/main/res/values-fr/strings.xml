@@ -28,6 +28,7 @@
 
     <string name="anc_noise_cancelling">Réduction</string>
     <string name="anc_transparency">Transparence</string>
+    <string name="anc_adaptive">Adaptatif</string>
     <string name="anc_off">Désactivé</string>
 
     <string name="listening_mode">Mode d\'écoute</string>

@@ -71,6 +71,16 @@ class RaceAncController(private val executor: RaceCommandExecutor) {
                 PASSTHROUGH_MODE.toByte(),
                 ENABLED.toByte(),
             )
+
+            // Adaptive is a vendor (0x2100) mode; the legacy MMI path has no
+            // equivalent. Use the current best cancellation profile.
+            AncMode.Adaptive -> byteArrayOf(
+                PREFIX.toByte(),
+                SUBCOMMAND_ENABLE.toByte(),
+                ANC_FILTER.toByte(),
+                ANC_MODE.toByte(),
+                ENABLED.toByte(),
+            )
         }
         executeControl(payload)
     }

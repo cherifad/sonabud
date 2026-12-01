@@ -45,6 +45,9 @@ import com.airbuds.companion.ui.labelRes
  */
 private const val STACK_ABOVE_FONT_SCALE = 1.2f
 
+/** Four modes are laid out as a 2x2 grid instead of one crowded row. */
+private const val SEGMENTS_PER_ROW = 2
+
 /**
  * Picks the noise-control mode.
  *
@@ -88,60 +91,88 @@ private fun AncSelectorSegments(
     enabled: Boolean = true,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val selectedContainer = if (scheme.surface.luminance() < 0.5f) {
-        scheme.surfaceVariant
-    } else {
-        scheme.surface
-    }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         color = scheme.surfaceVariant.copy(alpha = if (enabled) 0.55f else 0.3f),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(4.dp)
-                .selectableGroup()
-                .height(IntrinsicSize.Min),
+                .selectableGroup(),
         ) {
-            AncMode.entries.forEach { mode ->
-                val active = mode == selected
-                val container by animateColorAsState(
-                    targetValue = if (active) selectedContainer else Color.Transparent,
-                    animationSpec = tween(200),
-                    label = "ancContainer",
-                )
-                val content by animateColorAsState(
-                    targetValue = if (active) scheme.onSurface else scheme.onSurfaceVariant,
-                    animationSpec = tween(200),
-                    label = "ancContent",
-                )
-                Box(
+            AncMode.entries.chunked(SEGMENTS_PER_ROW).forEachIndexed { rowIndex, modes ->
+                if (rowIndex > 0) Spacer(Modifier.height(4.dp))
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(container)
-                        .selectable(
-                            selected = active,
-                            enabled = enabled,
-                            role = Role.RadioButton,
-                            onClick = { onSelect(mode) },
-                        ),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
                 ) {
-                    Text(
-                        text = stringResource(mode.labelRes()),
-                        color = content.copy(alpha = if (enabled) 1f else 0.5f),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    modes.forEach { mode ->
+                        AncSegment(
+                            mode = mode,
+                            selected = selected,
+                            enabled = enabled,
+                            onSelect = onSelect,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (modes.size < SEGMENTS_PER_ROW) {
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AncSegment(
+    mode: AncMode,
+    selected: AncMode?,
+    enabled: Boolean,
+    onSelect: (AncMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val selectedContainer = if (scheme.surface.luminance() < 0.5f) {
+        scheme.surfaceVariant
+    } else {
+        scheme.surface
+    }
+    val active = mode == selected
+    val container by animateColorAsState(
+        targetValue = if (active) selectedContainer else Color.Transparent,
+        animationSpec = tween(200),
+        label = "ancContainer",
+    )
+    val content by animateColorAsState(
+        targetValue = if (active) scheme.onSurface else scheme.onSurfaceVariant,
+        animationSpec = tween(200),
+        label = "ancContent",
+    )
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(container)
+            .selectable(
+                selected = active,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = { onSelect(mode) },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(mode.labelRes()),
+            color = content.copy(alpha = if (enabled) 1f else 0.5f),
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
