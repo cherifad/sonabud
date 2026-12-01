@@ -9,11 +9,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -68,153 +72,190 @@ fun ConnectSheet(
         }
     }
 
+    val connected = state.connectedDevices
+    val last = state.lastDevice?.takeIf { device ->
+        connected.none { it.device.address == device.device.address }
+    }
+    val paired = state.pairedDevices.filterNot { device ->
+        connected.any { it.device.address == device.device.address } ||
+            last?.device?.address == device.device.address
+    }
+    val nearby = state.devices.filterNot { device ->
+        connected.any { it.device.address == device.device.address } ||
+            paired.any { it.device.address == device.device.address } ||
+            last?.device?.address == device.device.address
+    }
+    val empty = connected.isEmpty() && last == null &&
+        paired.isEmpty() && nearby.isEmpty()
+
+    // A lazy list: a busy scan can return dozens of rows and the sheet should
+    // not compose them all at once.
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
                 .padding(bottom = 28.dp),
         ) {
-            Text(
-                text = stringResource(R.string.connect_title),
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.connect_support_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(10.dp))
-
-            if (!state.bluetoothEnabled) {
-                Text(
-                    text = stringResource(R.string.bluetooth_off),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(16.dp))
-                Button(onClick = onEnableBluetooth) {
-                    Text(stringResource(R.string.bluetooth_enable))
-                }
-            } else if (!permissionsGranted) {
-                Text(
-                    text = stringResource(R.string.connect_rationale),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(16.dp))
-                Button(onClick = { permissionLauncher.launch(BlePermissions.scan) }) {
-                    Text(stringResource(R.string.connect_grant))
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = onScan,
-                        enabled = !state.scanning,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(
-                            stringResource(
-                                if (state.scanning) {
-                                    R.string.connect_scanning
-                                } else {
-                                    R.string.connect_scan
-                                },
-                            ),
-                        )
-                    }
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.update_later))
-                    }
-                }
-
-                if (state.busy) {
-                    Spacer(Modifier.height(14.dp))
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(8.dp))
+            item(key = "intro") {
+                Column {
                     Text(
-                        text = stringResource(R.string.connect_connecting),
-                        style = MaterialTheme.typography.labelMedium,
+                        text = stringResource(R.string.connect_title),
+                        style = MaterialTheme.typography.headlineSmall,
                     )
-                }
-
-                state.visibleError?.let { error ->
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        text = error.userMessage(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-
-                Spacer(Modifier.height(12.dp))
-                val connected = state.connectedDevices
-                val last = state.lastDevice?.takeIf { device ->
-                    connected.none { it.device.address == device.device.address }
-                }
-                val paired = state.pairedDevices.filterNot { device ->
-                    connected.any { it.device.address == device.device.address } ||
-                        last?.device?.address == device.device.address
-                }
-                val nearby = state.devices.filterNot { device ->
-                    connected.any { it.device.address == device.device.address } ||
-                        paired.any { it.device.address == device.device.address } ||
-                        last?.device?.address == device.device.address
-                }
-                val empty = connected.isEmpty() && last == null &&
-                    paired.isEmpty() && nearby.isEmpty()
-                if (empty && !state.scanning) {
-                    Text(
-                        text = stringResource(R.string.connect_no_devices),
+                        text = stringResource(R.string.connect_support_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                } else {
-                    Column(Modifier.fillMaxWidth()) {
-                        if (connected.isNotEmpty()) {
-                            SectionLabel(stringResource(R.string.connect_connected))
-                            connected.forEach { device ->
-                                DeviceRow(
-                                    device = device,
-                                    badge = stringResource(R.string.connect_connected_badge),
-                                    onConnect = { onConnect(device) },
+                    Spacer(Modifier.height(10.dp))
+                }
+            }
+
+            if (!state.bluetoothEnabled) {
+                item(key = "bluetooth-off") {
+                    Column {
+                        Text(
+                            text = stringResource(R.string.bluetooth_off),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = onEnableBluetooth) {
+                            Text(stringResource(R.string.bluetooth_enable))
+                        }
+                    }
+                }
+            } else if (!permissionsGranted) {
+                item(key = "permission") {
+                    Column {
+                        Text(
+                            text = stringResource(R.string.connect_rationale),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = { permissionLauncher.launch(BlePermissions.scan) }) {
+                            Text(stringResource(R.string.connect_grant))
+                        }
+                    }
+                }
+            } else {
+                item(key = "actions") {
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = onScan,
+                                enabled = !state.scanning,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                if (state.scanning) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp,
+                                        color = LocalContentColor.current,
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Text(
+                                    stringResource(
+                                        if (state.scanning) {
+                                            R.string.connect_scanning
+                                        } else {
+                                            R.string.connect_scan
+                                        },
+                                    ),
                                 )
                             }
+                            TextButton(onClick = onDismiss) {
+                                Text(stringResource(R.string.update_later))
+                            }
                         }
-                        if (last != null) {
-                            SectionLabel(stringResource(R.string.connect_last_used))
-                            DeviceRow(
-                                device = last,
-                                badge = stringResource(R.string.connect_last_used_badge),
-                                onConnect = { onConnect(last) },
+
+                        if (state.busy) {
+                            Spacer(Modifier.height(14.dp))
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(R.string.connect_connecting),
+                                style = MaterialTheme.typography.labelMedium,
                             )
                         }
-                        if (paired.isNotEmpty()) {
-                            SectionLabel(stringResource(R.string.connect_paired))
-                            paired.forEach { device ->
-                                DeviceRow(
-                                    device = device,
-                                    badge = stringResource(R.string.connect_paired_label),
-                                    onConnect = { onConnect(device) },
-                                )
-                            }
+
+                        state.visibleError?.let { error ->
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = error.userMessage(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
                         }
-                        if (nearby.isNotEmpty()) {
-                            SectionLabel(stringResource(R.string.connect_nearby))
-                            nearby.forEach { device ->
-                                DeviceRow(
-                                    device = device,
-                                    badge = "${device.rssi} dBm",
-                                    onConnect = { onConnect(device) },
-                                )
-                            }
-                        }
+
+                        Spacer(Modifier.height(12.dp))
+                    }
+                }
+
+                if (empty && !state.scanning) {
+                    item(key = "empty") {
+                        Text(
+                            text = stringResource(R.string.connect_no_devices),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                if (connected.isNotEmpty()) {
+                    item(key = "label-connected") {
+                        SectionLabel(stringResource(R.string.connect_connected))
+                    }
+                    items(connected, key = { "connected-${it.device.address}" }) { device ->
+                        DeviceRow(
+                            device = device,
+                            badge = stringResource(R.string.connect_connected_badge),
+                            onConnect = { onConnect(device) },
+                        )
+                    }
+                }
+                if (last != null) {
+                    item(key = "label-last") {
+                        SectionLabel(stringResource(R.string.connect_last_used))
+                    }
+                    item(key = "last-${last.device.address}") {
+                        DeviceRow(
+                            device = last,
+                            badge = stringResource(R.string.connect_last_used_badge),
+                            onConnect = { onConnect(last) },
+                        )
+                    }
+                }
+                if (paired.isNotEmpty()) {
+                    item(key = "label-paired") {
+                        SectionLabel(stringResource(R.string.connect_paired))
+                    }
+                    items(paired, key = { "paired-${it.device.address}" }) { device ->
+                        DeviceRow(
+                            device = device,
+                            badge = stringResource(R.string.connect_paired_label),
+                            onConnect = { onConnect(device) },
+                        )
+                    }
+                }
+                if (nearby.isNotEmpty()) {
+                    item(key = "label-nearby") {
+                        SectionLabel(stringResource(R.string.connect_nearby))
+                    }
+                    items(nearby, key = { "nearby-${it.device.address}" }) { device ->
+                        DeviceRow(
+                            device = device,
+                            badge = "${device.rssi} dBm",
+                            onConnect = { onConnect(device) },
+                        )
                     }
                 }
             }
