@@ -1,5 +1,7 @@
 package com.airbuds.companion.overlay
 
+import android.annotation.SuppressLint
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -37,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
@@ -48,6 +51,7 @@ import com.airbuds.companion.domain.model.BudsConnection
 import com.airbuds.companion.model.AncMode
 import com.airbuds.companion.ui.BudsUiState
 import com.airbuds.companion.ui.OverlayPopupContent
+import com.airbuds.companion.ui.labelRes
 import com.airbuds.companion.session.BudsController
 import com.airbuds.companion.ui.theme.BudsTheme
 
@@ -84,6 +88,9 @@ class BudsOverlayService : Service() {
     private val cardShown = MutableStateFlow(false)
     private var sessionJob: Job? = null
     private var lifecycleOwner: OverlayLifecycleOwner? = null
+    private var foregroundStarted = false
+    private var lastNotificationKey: String? = null
+    private var lowBatteryAlerted = false
 
     override fun onCreate() {
         super.onCreate()
@@ -93,22 +100,27 @@ class BudsOverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        try {
-            ServiceCompat.startForeground(
-                this,
-                NOTIFICATION_ID,
-                buildNotification(),
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-                } else {
-                    0
-                },
-            )
-        } catch (error: SecurityException) {
-            // Android 14 requires the connected-device FGS prerequisites.
-            Log.e(TAG, "Foreground service could not start", error)
-            stopSelf()
-            return START_NOT_STICKY
+        if (!foregroundStarted) {
+            val state = BudsStateHolder.state.value
+            try {
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID,
+                    buildNotification(state),
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                    } else {
+                        0
+                    },
+                )
+                foregroundStarted = true
+                lastNotificationKey = notificationKey(state)
+            } catch (error: SecurityException) {
+                // Android 14 requires the connected-device FGS prerequisites.
+                Log.e(TAG, "Foreground service could not start", error)
+                stopSelf()
+                return START_NOT_STICKY
+            }
         }
 
         // Stay alive as long as the session is up: from here on the window can
@@ -118,6 +130,12 @@ class BudsOverlayService : Service() {
         when (intent?.action) {
             ACTION_SHOW -> if (OverlayPermission.canDraw(this)) showOverlay()
             ACTION_HIDE -> hideOverlay()
+            ACTION_SET_ANC -> {
+                val mode = intent.getStringExtra(EXTRA_ANC)?.let {
+                    runCatching { AncMode.valueOf(it) }.getOrNull()
+                }
+                if (mode != null) BudsStateHolder.onAncSelected?.invoke(mode)
+            }
         }
         return START_STICKY
     }
@@ -134,6 +152,8 @@ class BudsOverlayService : Service() {
             // show the card when the earbuds come back.
             BudsStateHolder.state.collect { state ->
                 if (!state.connected) hideOverlay()
+                updateNotification(state)
+                maybeLowBatteryAlert(state)
             }
         }
     }
@@ -278,17 +298,131 @@ class BudsOverlayService : Service() {
             setShowBadge(false)
         }
         manager.createNotificationChannel(channel)
+        manager.createNotificationChannel(
+            NotificationChannel(
+                ALERT_CHANNEL_ID,
+                getString(R.string.battery_low_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                setShowBadge(true)
+            },
+        )
     }
 
-    private fun buildNotification() = NotificationCompat.Builder(this, CHANNEL_ID)
-        .setSmallIcon(R.drawable.ic_stat_buds)
-        .setContentTitle(getString(R.string.overlay_notification_title))
-        .setContentText(getString(R.string.overlay_notification_text))
-        .setContentIntent(launchIntent())
-        .setCategory(NotificationCompat.CATEGORY_SERVICE)
-        .setPriority(NotificationCompat.PRIORITY_LOW)
-        .setOngoing(true)
-        .build()
+    private fun buildNotification(state: BudsUiState?): Notification {
+        val title = state?.deviceName ?: getString(R.string.app_name)
+        val text = if (state != null) sessionSummary(state) else getString(R.string.overlay_notification_text)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_buds)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(launchIntent())
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+
+        if (state?.connected == true && state.ancAvailable) {
+            builder.addAction(ancAction(AncMode.NoiseCancelling))
+            builder.addAction(ancAction(AncMode.Transparency))
+            builder.addAction(ancAction(AncMode.Off))
+        }
+        return builder.build()
+    }
+
+    private fun notificationKey(state: BudsUiState): String =
+        listOf(
+            state.deviceName,
+            state.connected,
+            state.ancAvailable,
+            state.anc,
+            state.battery.displayLeftPercent,
+            state.battery.displayRightPercent,
+            state.battery.casePercent,
+        ).joinToString("|")
+
+    private fun sessionSummary(state: BudsUiState): String {
+        val parts = buildList {
+            val battery = batterySummary(state)
+            if (battery.isNotEmpty()) add(battery)
+            if (state.ancAvailable) add(getString(state.anc.labelRes()))
+            if (!state.connected) add(getString(R.string.status_not_connected))
+        }
+        return parts.joinToString(" · ").ifEmpty { getString(R.string.overlay_notification_text) }
+    }
+
+    private fun batterySummary(state: BudsUiState): String = buildList {
+        state.battery.displayLeftPercent?.let {
+            add("${getString(R.string.battery_left_short)} $it%")
+        }
+        state.battery.displayRightPercent?.let {
+            add("${getString(R.string.battery_right_short)} $it%")
+        }
+        state.battery.casePercent?.let {
+            add("${getString(R.string.battery_case)} $it%")
+        }
+    }.joinToString(" · ")
+
+    @SuppressLint("MissingPermission")
+    private fun updateNotification(state: BudsUiState) {
+        if (!foregroundStarted) return
+        val key = notificationKey(state)
+        if (key == lastNotificationKey) return
+        lastNotificationKey = key
+        runCatching {
+            NotificationManagerCompat.from(this)
+                .notify(NOTIFICATION_ID, buildNotification(state))
+        }.onFailure { Log.w(TAG, "Cannot update the session notification", it) }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun maybeLowBatteryAlert(state: BudsUiState) {
+        if (!state.connected) {
+            lowBatteryAlerted = false
+            return
+        }
+        val levels = listOfNotNull(
+            state.battery.displayLeftPercent,
+            state.battery.displayRightPercent,
+            state.battery.casePercent,
+        )
+        if (levels.isEmpty()) return
+        val lowest = levels.min()
+        if (lowest > LOW_BATTERY_RESET) {
+            lowBatteryAlerted = false
+            return
+        }
+        if (lowest > LOW_BATTERY_THRESHOLD || lowBatteryAlerted) return
+        lowBatteryAlerted = true
+
+        val text = batterySummary(state)
+        val notification = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_buds)
+            .setContentTitle(getString(R.string.battery_low_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(launchIntent())
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(this).notify(ALERT_NOTIFICATION_ID, notification)
+        }.onFailure { Log.w(TAG, "Cannot post the low-battery alert", it) }
+    }
+
+    private fun ancAction(mode: AncMode): NotificationCompat.Action {
+        val intent = Intent(this, BudsOverlayService::class.java)
+            .setAction(ACTION_SET_ANC)
+            .putExtra(EXTRA_ANC, mode.name)
+        val pending = PendingIntent.getService(
+            this,
+            mode.ordinal + ACTION_REQUEST_OFFSET,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Action(0, getString(mode.labelRes()), pending)
+    }
 
     private fun launchIntent(): PendingIntent {
         val intent = Intent(this, MainActivity::class.java).apply {
@@ -305,6 +439,7 @@ class BudsOverlayService : Service() {
     companion object {
         private const val TAG = "BudsOverlayService"
         private const val CHANNEL_ID = "buds_overlay"
+        private const val ALERT_CHANNEL_ID = "buds_alerts"
         private const val SLIDE_IN_MS = 320L
         private const val SLIDE_OUT_MS = 220L
 
@@ -312,7 +447,13 @@ class BudsOverlayService : Service() {
         private const val SLIDE_DISTANCE_DP = 700f
         private const val ACTION_SHOW = "com.airbuds.companion.action.SHOW_OVERLAY"
         private const val ACTION_HIDE = "com.airbuds.companion.action.HIDE_OVERLAY"
+        private const val ACTION_SET_ANC = "com.airbuds.companion.action.SET_ANC"
+        private const val EXTRA_ANC = "anc_mode"
         private const val NOTIFICATION_ID = 41
+        private const val ALERT_NOTIFICATION_ID = 42
+        private const val ACTION_REQUEST_OFFSET = 100
+        private const val LOW_BATTERY_THRESHOLD = 20
+        private const val LOW_BATTERY_RESET = 25
 
         /** Ensures the service is running (call from the foreground). */
         fun start(context: Context) {

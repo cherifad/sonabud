@@ -1,5 +1,6 @@
 package com.airbuds.companion.ui
 
+import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -116,6 +117,30 @@ fun BudsApp() {
             delay(400)
             popupVisible = true
             autoShown = true
+        }
+    }
+
+    // Launcher shortcut / taskbar: open the card, the noise control or the
+    // connect sheet. Wait briefly for the automatic attach before asking the
+    // user to connect a device that is already coming up.
+    val shortcut = remember {
+        (context as? Activity)?.intent?.getStringExtra("shortcut")
+    }
+    var shortcutHandled by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(shortcut, onboardingDone) {
+        if (shortcut == null || shortcutHandled) return@LaunchedEffect
+        shortcutHandled = true
+        when (shortcut) {
+            "connect" -> budsViewModel.showConnectSheet()
+            "card", "noise" -> {
+                if (connectedNow.value) {
+                    popupVisible = true
+                } else {
+                    delay(1_200)
+                    if (connectedNow.value) popupVisible = true
+                    else budsViewModel.showConnectSheet()
+                }
+            }
         }
     }
 

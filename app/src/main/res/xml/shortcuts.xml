@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_buds"
+        android:shortcutId="card"
+        android:shortcutLongLabel="@string/shortcut_card_long"
+        android:shortcutShortLabel="@string/shortcut_card">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.airbuds.companion.MainActivity"
+            android:targetPackage="com.airbuds.companion">
+            <extra
+                android:name="shortcut"
+                android:value="card" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_buds"
+        android:shortcutId="noise"
+        android:shortcutLongLabel="@string/shortcut_noise_long"
+        android:shortcutShortLabel="@string/shortcut_noise">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.airbuds.companion.MainActivity"
+            android:targetPackage="com.airbuds.companion">
+            <extra
+                android:name="shortcut"
+                android:value="noise" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_buds"
+        android:shortcutId="connect"
+        android:shortcutLongLabel="@string/shortcut_connect_long"
+        android:shortcutShortLabel="@string/shortcut_connect">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.airbuds.companion.MainActivity"
+            android:targetPackage="com.airbuds.companion">
+            <extra
+                android:name="shortcut"
+                android:value="connect" />
+        </intent>
+    </shortcut>
+
+</shortcuts>
