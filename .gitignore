@@ -26,3 +26,14 @@ rea/
 *.jks
 *.keystore
 release.jks*
+
+# Vendored skills
+.skills/
+
+/.unslop-anything
+
+# On-device validation evidence (can contain device addresses and traffic)
+device-tests/
+*.btsnoop_hci.log
+bugreport*.zip
+*.pcap
