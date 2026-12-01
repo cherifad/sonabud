@@ -526,9 +526,9 @@ payload = [nvId LE u16][0x03E8 LE]
 - `dataLen = frame[6..7]`;
 - `data` starts at `frame[8]`.
 
-NVKEY write commands (`0x0A01`, `0x0A03`, etc.) are **out of scope** for Buds
-Companion: they modify persistent configuration and can make the device
-unusable.
+There is one validated NVKEY write: `0x0A01` for the classic Bluetooth name
+(§5.8). The other write commands (`0x0A03`, etc.) remain **out of scope**:
+they modify persistent configuration and can make the device unusable.
 
 ### 5.6 Firmware update (FOTA)
 
@@ -678,6 +678,39 @@ The capture procedure that closes these gaps is described in
 | `0x0CD3` | `RACE_BLUETOOTH_GET_CLIENT_EXISTENCE` | client existence (not used by the 1562 SDK) |
 | `0x0CD4` | `RACE_BLUETOOTH_IS_AGENT_RIGHT_DEVICE` | agent side (not used) |
 | `0x0CD7` | `RACE_BLUETOOTH_ROLE_SWITCH` | role switch (not used) |
+
+### 5.8 Rename and Find Me — `0x0A01` / `0x2C01`
+
+Recovered from the FlyCC SDK stages (`MmiStageSetClassicDeviceName`,
+`MmiStageFindMe`) and verified on AB1571AM.
+
+**Rename**
+
+```
+TX 05 5A 0F 00 01 0A 03 F2 <UTF-8 name>
+RX 05 5B 03 00 01 0A 00                      ← status 0
+```
+
+- `0x0A01` is `RACE_NVKEY_WRITEFULLKEY`; payload = NVKEY id (little-endian)
+  followed by the value. The classic name lives in NVKEY `0xF203`.
+- the name is UTF-8 and the firmware rejects values longer than **30 bytes**
+  (bytes, not characters).
+- write the agent first, then relay the same frame to the peer with `0x0D01`
+  so both earbuds store the same name.
+
+**Find Me**
+
+```
+TX 05 5A 05 00 01 2C 01 01 02     ← blink, ring, both
+RX 05 5B 03 00 01 2C 00           ← status 0
+RX 05 5D 04 00 01 2C 00 02        ← unsolicited state push
+```
+
+- payload is `[blink][ring][target]`.
+- `target`: `0` left, `1` right, `2` both.
+- start = `01 01 <target>`, stop = `00 00 <target>`.
+- the firmware rings until told to stop; no auto-stop exists on the device.
+- `0x2C00` (empty payload) returns the same state byte at `payload[1]`.
 
 ---
 
@@ -849,8 +882,8 @@ commands used in this document.
 | `RACE_BLUETOOTH_TWS_GET_BATTERY` | 3286 | 0x0CD6 | TWS battery (agent + relay) |
 | `RACE_CODEC_A2DP_COEDC_INFO` | 3269 | 0x0CC5 |  |
 | `RACE_DEVICE_OPERATION` | 11398 | 0x2C86 |  |
-| `RACE_FIND_ME` | 11265 | 0x2C01 | Find my, payload not documented |
-| `RACE_FIND_ME_QUERY_STATE` | 11264 | 0x2C00 | Find my query state, payload not documented |
+| `RACE_FIND_ME` | 11265 | 0x2C01 | Find my, `[blink, ring, target]` (§5.8) |
+| `RACE_FIND_ME_QUERY_STATE` | 11264 | 0x2C00 | Find my state query, state at `payload[1]` (§5.8) |
 | `RACE_FLASH_DUAL_DEVICES_PARTITION_ERASE` | 1807 | 0x070F |  |
 | `RACE_FLASH_PAGE_PROGRAM` | 1799 | 0x0707 |  |
 | `RACE_FLASH_SECTOR_ERASE` | 1796 | 0x0704 |  |
@@ -1118,7 +1151,22 @@ re-read, confirmed on hardware:
 | Conversation awareness | 33 | `0` / `1` |
 | EQ preset | — | `0x0900 00 00 <n>`, read back with `0x0901 00 00` |
 
-### 11.6 What this changed in Sonabud
+### 11.6 Rename and Find Me
+
+Both were replayed on the AB1571AM pair:
+
+| Action | Frame | Answer |
+|---|---|---|
+| Rename | `0x0A01` `03 F2` + name | `status 0` |
+| Read name back | `0x0A00` `03 F2 E8 03` | `0B 00 41 69 72 50 6F 64 73 20 50 72 6F` = "AirPods Pro" |
+| Find Me start | `0x2C01` `01 01 02` | `status 0`, push `00 02` |
+| Find Me stop | `0x2C01` `00 00 02` | `status 0`, push `00 02` |
+
+Android keeps its cached `BluetoothDevice` name until the device is
+rediscovered, so the app reads NVKEY `0xF203` back after a write instead of
+trusting the adapter. The read-back returned the new name immediately.
+
+### 11.7 What this changed in Sonabud
 
 `YfyProtocol` + `YfyAncController` implement the vendor path;
 `RaceCommandQueue` forwards unsolicited `0x5B` status frames, lets a request

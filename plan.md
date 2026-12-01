@@ -411,8 +411,8 @@ at the bottom, permissions understood, settings persistent.
 Goal: comfort and differentiating features.
 
 - [ ] Detailed device information.
-- [ ] Rename (if payload found).
-- [ ] Find my earbuds (if payload found).
+- [x] Rename (`0x0A01`, NVKEY `0xF203`).
+- [x] Find my earbuds (`0x2C01`, `[blink, ring, target]`).
 - [ ] Low-battery notification.
 - [ ] Quick Settings tile.
 - [ ] Multi-device.
@@ -531,8 +531,8 @@ documented rollback procedure.
 
 | ID | Task | Prio | Complexity | Depends on |
 |---|---|---|---|---|
-| F-01 | Rename device (RE payload) | P1 | L | B-08 |
-| F-02 | Find my earbuds (RE payload) | P1 | L | B-08 |
+| F-01 | Rename device | P1 | L | B-08 |
+| F-02 | Find my earbuds | P1 | L | B-08 |
 | F-03 | Low-battery notification | P1 | M | U-01, B-09 |
 | F-04 | Multi-device | P1 | L | B-20 |
 | F-05 | EQ / presets (RE) | P2 | L | B-08 |
@@ -610,8 +610,8 @@ Flycc, minimal frame tests.
 |---|---|---|---|---|---|
 | Case battery | `0x2100/0x0D` | availability per firmware | notification + test | P0 | 1 day |
 | Standard case battery | `0x000B`, `0x0009` | exact payload | HCI snoop / test | P2 | 1 day |
-| Rename | to find | ID + payload + validation | Frida + capture | P1 | 2 days |
-| Find my | `0x2C00`/`0x2C01` | start/stop/state payload | Flycc capture | P1 | 2 days |
+| Rename | `0x0A01` NVKEY `0xF203` | solved: `[03 F2]` + UTF-8, 30 bytes | Flycc SDK + hardware | P1 | done |
+| Find my | `0x2C00`/`0x2C01` | solved: `[blink, ring, target]`, stop `00 00` | Flycc SDK + hardware | P1 | done |
 | EQ | SDK EQ IDs | preset/band payload | capture + test | P2 | 3 days |
 | Touch controls | SDK IDs | action/key mapping | capture + test | P2 | 3 days |
 | Game mode | `0x2100` event 7 | set command | capture + test | P2 | 1 day |
