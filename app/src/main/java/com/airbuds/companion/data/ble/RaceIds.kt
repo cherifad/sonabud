@@ -28,6 +28,15 @@ object RaceIds {
     const val EQ_SET_INDEX = 0x0900
     const val EQ_GET_INDEX = 0x0901
 
+    /** NVKEY full write; also carries the classic device name. */
+    const val NVKEY_WRITE = 0x0A01
+
+    /** Find Me: start/stop the ring and LED alert (`[blink, ring, target]`). */
+    const val FIND_ME = 0x2C01
+
+    /** Find Me state query; not used yet, the UI tracks what it started. */
+    const val FIND_ME_QUERY_STATE = 0x2C00
+
     /** Relay a frame to a TWS destination (peer or client). */
     const val RELAY_PASS_TO_DST = 0x0D01
 

@@ -99,6 +99,7 @@ class BudsController private constructor(private val app: Application) {
     private var batteryPollJob: Job? = null
     private var retryJob: Job? = null
     private var ancJob: Job? = null
+    private var findMeJob: Job? = null
     private var tearingDown = false
 
     /** Last time a battery read came back, used to refresh on foreground. */
@@ -727,6 +728,100 @@ class BudsController private constructor(private val app: Application) {
     }
 
     /**
+     * Renames the earbuds and mirrors the name in the app.
+     *
+     * The firmware stores the classic name in NVKEY `0xF203`; the partner is
+     * renamed through the relay when a peer exists. Android keeps its own
+     * cached Bluetooth name until the pair reconnects, so the UI uses the value
+     * written here instead of asking the adapter.
+     */
+    fun renameDevice(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val peerId = repository.snapshot.value?.deviceInfo?.peerId
+        _uiState.update { it.copy(error = null) }
+        scope.launch {
+            try {
+                session.renameDevice(trimmed, peerId)
+                // Android keeps its cached Bluetooth name, so show what the
+                // firmware actually stored rather than what was typed.
+                val stored = runCatching { session.readDeviceName() }.getOrNull()
+                if (stored != null && stored != trimmed) {
+                    Log.w(TAG, "Firmware kept the name '$stored' after rename")
+                }
+                val applied = stored ?: trimmed
+                val address = (repository.connection.value as? BudsConnection.Ready)?.address
+                    ?: memory.lastAddress
+                if (address != null) memory.markSupported(address, applied)
+                _uiState.update {
+                    it.copy(
+                        deviceName = applied,
+                        // Keep the remembered list in sync with the new name.
+                        rememberedDevices = memory.rememberedDevices(),
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Rename failed", error)
+                _uiState.update { it.copy(error = error.toBudsError()) }
+            }
+        }
+    }
+
+    /** Rings both earbuds, or stops them when they are already ringing. */
+    fun toggleFindMe() {
+        if (_uiState.value.findMeActive) {
+            stopFindMe()
+        } else {
+            startFindMe()
+        }
+    }
+
+    fun stopFindMe() {
+        findMeJob?.cancel()
+        findMeJob = null
+        if (!_uiState.value.connected) {
+            _uiState.update { it.copy(findMeActive = false) }
+            return
+        }
+        _uiState.update { it.copy(findMeActive = false) }
+        scope.launch {
+            try {
+                session.setFindMe(ring = false)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Stop Find Me failed", error)
+            }
+        }
+    }
+
+    private fun startFindMe() {
+        if (!_uiState.value.connected) return
+        _uiState.update { it.copy(findMeActive = true, error = null) }
+        scope.launch {
+            try {
+                session.setFindMe(ring = true)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Find Me failed", error)
+                _uiState.update {
+                    it.copy(findMeActive = false, error = error.toBudsError())
+                }
+            }
+        }
+        // The firmware rings until told to stop; a forgotten alert would drain
+        // the buds, so the app silences them after a minute on its own.
+        findMeJob?.cancel()
+        findMeJob = scope.launch {
+            delay(FIND_ME_TIMEOUT_MS)
+            stopFindMe()
+        }
+    }
+
+    /**
      * The phone connected the earbuds (case opened, or the OS reconnected).
      *
      * Opening the control channel is the app's job, so react to the system
@@ -786,6 +881,8 @@ class BudsController private constructor(private val app: Application) {
             batteryPollJob = null
             ancJob?.cancel()
             ancJob = null
+            findMeJob?.cancel()
+            findMeJob = null
             lastBatteryRefreshAt = 0L
             // Detach first: closing the transports publishes Disconnected and
             // the transport collector must see that the session is gone.
@@ -809,6 +906,7 @@ class BudsController private constructor(private val app: Application) {
                 battery = BudsBattery.Unknown,
                 batteryLoading = false,
                 batteryHistory = emptyList(),
+                findMeActive = false,
                 caseUpdatedAt = null,
                 ancAvailable = false,
                 ancChangeRejected = false,
@@ -1092,5 +1190,8 @@ class BudsController private constructor(private val app: Application) {
 
         /** Foregrounding the app refreshes levels older than this. */
         private const val FOREGROUND_REFRESH_MS = 2_000L
+
+        /** A Find Me alert stops itself after a minute. */
+        private const val FIND_ME_TIMEOUT_MS = 60_000L
     }
 }

@@ -3,6 +3,7 @@ package com.airbuds.companion.data.repository
 import com.airbuds.companion.data.ble.BudsSession
 import com.airbuds.companion.data.ble.BudsSnapshot
 import com.airbuds.companion.data.ble.GattException
+import com.airbuds.companion.data.ble.RaceActionException
 import com.airbuds.companion.data.ble.RaceBatteryException
 import com.airbuds.companion.data.ble.RaceCommandTimeoutException
 import com.airbuds.companion.data.ble.RaceInitializationException
@@ -102,6 +103,7 @@ internal fun Throwable.toBudsError(): BudsError = when (this) {
     is RaceProtocolException,
     is RaceInitializationException,
     is RaceBatteryException,
+    is RaceActionException,
     -> BudsError.Protocol(message ?: javaClass.simpleName)
 
     is GattException -> when {

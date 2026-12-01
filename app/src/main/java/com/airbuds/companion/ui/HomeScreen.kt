@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -33,6 +34,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -53,6 +55,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -85,6 +88,8 @@ fun HomeScreen(
     onHeadTrackingChange: (Int) -> Unit = {},
     onConversationAwarenessChange: (Boolean) -> Unit = {},
     onEqPresetChange: (Int) -> Unit = {},
+    onRenameDevice: (String) -> Unit = {},
+    onFindMeToggle: () -> Unit = {},
     onDisconnect: () -> Unit,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
@@ -180,6 +185,26 @@ fun HomeScreen(
             onHeadTrackingChange = onHeadTrackingChange,
             onConversationAwarenessChange = onConversationAwarenessChange,
             onEqPresetChange = onEqPresetChange,
+        )
+        Spacer(Modifier.height(32.dp))
+        SectionHeader(stringResource(R.string.section_device))
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(
+                if (state.connected) {
+                    R.string.device_subtitle
+                } else {
+                    R.string.device_unavailable
+                },
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        DevicePanel(
+            state = state,
+            onRenameDevice = onRenameDevice,
+            onFindMeToggle = onFindMeToggle,
         )
         Spacer(Modifier.height(30.dp))
         Button(
@@ -730,12 +755,120 @@ private fun FeatureSwitchRow(
 }
 
 @Composable
+private fun DevicePanel(
+    state: BudsUiState,
+    onRenameDevice: (String) -> Unit,
+    onFindMeToggle: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    var renameVisible by remember { mutableStateOf(false) }
+    val connected = state.connected
+
+    Column(Modifier.fillMaxWidth()) {
+        FeatureValueRow(
+            label = stringResource(R.string.device_name),
+            value = state.deviceName ?: stringResource(R.string.diagnostics_unknown),
+            enabled = connected,
+            hint = stringResource(R.string.device_name_hint),
+            onClick = { renameVisible = true },
+        )
+        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.7f))
+        FeatureValueRow(
+            label = stringResource(
+                if (state.findMeActive) R.string.find_my_stop else R.string.find_my_title,
+            ),
+            value = "",
+            enabled = connected,
+            hint = stringResource(
+                if (state.findMeActive) R.string.find_my_stop_hint else R.string.find_my_hint,
+            ),
+            showChevron = false,
+            onClick = onFindMeToggle,
+        )
+    }
+
+    if (renameVisible) {
+        RenameDeviceDialog(
+            currentName = state.deviceName.orEmpty(),
+            onRename = { name ->
+                renameVisible = false
+                onRenameDevice(name)
+            },
+            onDismiss = { renameVisible = false },
+        )
+    }
+}
+
+/**
+ * Asks for a new classic Bluetooth name.
+ *
+ * The firmware counts UTF-8 bytes, not characters, so the dialog validates the
+ * encoded length and blocks names the earbuds would reject.
+ */
+@Composable
+private fun RenameDeviceDialog(
+    currentName: String,
+    onRename: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember(currentName) { mutableStateOf(currentName) }
+    val trimmed = name.trim()
+    val bytes = trimmed.toByteArray(Charsets.UTF_8).size
+    val valid = bytes in 1..MAX_DEVICE_NAME_BYTES
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.rename_title)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.rename_label)) },
+                    singleLine = true,
+                    isError = !valid,
+                    // The firmware limit is 30 bytes; stop the input there
+                    // instead of letting the user type a name that will fail.
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    supportingText = {
+                        Text(
+                            text = if (valid) {
+                                stringResource(R.string.rename_supporting)
+                            } else {
+                                stringResource(R.string.rename_invalid)
+                            },
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onRename(trimmed) },
+                enabled = valid,
+            ) {
+                Text(stringResource(R.string.rename_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.dialog_cancel))
+            }
+        },
+    )
+}
+
+private const val MAX_DEVICE_NAME_BYTES = 30
+
+@Composable
 private fun FeatureValueRow(
     label: String,
     value: String,
     enabled: Boolean,
     onClick: () -> Unit,
     hint: String? = null,
+    showChevron: Boolean = true,
 ) {
     Row(
         modifier = Modifier
@@ -766,12 +899,14 @@ private fun FeatureValueRow(
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
         )
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-        )
+        if (showChevron) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 

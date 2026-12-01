@@ -30,6 +30,8 @@ data class BudsUiState(
     /** The firmware kept its old mode: usually because the buds are not worn. */
     val ancChangeRejected: Boolean = false,
     val batteryLoading: Boolean = false,
+    /** Both earbuds are ringing from the in-app Find Me action. */
+    val findMeActive: Boolean = false,
     val settings: YfySettingsSnapshot? = null,
     val eqIndex: Int? = null,
     val error: BudsError? = null,

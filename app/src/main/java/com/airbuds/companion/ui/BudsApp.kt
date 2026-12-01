@@ -209,6 +209,8 @@ private fun BudsContent(
             onHeadTrackingChange = budsViewModel::setHeadTracking,
             onConversationAwarenessChange = budsViewModel::setConversationAwareness,
             onEqPresetChange = budsViewModel::setEqPreset,
+            onRenameDevice = budsViewModel::renameDevice,
+            onFindMeToggle = budsViewModel::toggleFindMe,
             onDisconnect = {
                 popupVisible = false
                 budsViewModel.disconnect()

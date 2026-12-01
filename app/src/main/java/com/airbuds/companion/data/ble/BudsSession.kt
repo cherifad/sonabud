@@ -26,6 +26,7 @@ class BudsSession(private val executor: RaceCommandExecutor) {
     private val ancController = RaceAncController(executor)
     private val yfyAncController = YfyAncController(executor)
     private val yfySettingsController = YfySettingsController(executor)
+    private val deviceActions = RaceDeviceActions(executor)
 
     /**
      * Which protocol the connected firmware uses for ANC.
@@ -299,6 +300,22 @@ class BudsSession(private val executor: RaceCommandExecutor) {
 
     suspend fun setEqIndex(index: Int) {
         yfySettingsController.setEqIndex(index)
+    }
+
+    /**
+     * Stores a new classic Bluetooth name.
+     *
+     * [peerId] renames the partner through the relay as well; the agent is
+     * written first because it is the earbud that advertises.
+     */
+    suspend fun renameDevice(name: String, peerId: Int?) = deviceActions.rename(name, peerId)
+
+    /** Name stored in the earbuds, or null when the read-back is unusable. */
+    suspend fun readDeviceName(): String? = deviceActions.readName()
+
+    /** Rings both earbuds, or silences them when [ring] is false. */
+    suspend fun setFindMe(ring: Boolean) {
+        if (ring) deviceActions.findMe(FindMeTarget.Both) else deviceActions.stopFindMe()
     }
 
     /**

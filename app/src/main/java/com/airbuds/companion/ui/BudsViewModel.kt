@@ -68,6 +68,12 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setEqPreset(index: Int) = controller.setEqPreset(index)
 
+    fun renameDevice(name: String) = controller.renameDevice(name)
+
+    fun toggleFindMe() = controller.toggleFindMe()
+
+    fun stopFindMe() = controller.stopFindMe()
+
     fun forgetDevice() = controller.forgetDevice()
 
     fun hideError() = controller.hideError()
