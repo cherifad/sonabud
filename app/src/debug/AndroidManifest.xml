@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug-only manifest: the fault-injection receiver is never in a release APK. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <receiver
+            android:name=".debug.DebugFaultReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.airbuds.companion.DEBUG_FAULT" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>
