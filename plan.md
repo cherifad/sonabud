@@ -83,7 +83,16 @@ Complexity: **S** (small), **M** (medium), **L** (large, several days).
   mapping and tests; the diagnostics screen shows the live filter and gain.
 - [x] Production connect sheet and live home/popup state; the demo badge and
   mocked state are gone.
-- [x] Left/right battery mapping through the audio-channel NVKEY (`0xF2B5`).
+- [x] Left/right battery mapping through the audio-channel NVKEY (`0xF2B5`),
+  with `0x0CD4` as the fallback; the home screen and popup use the mapped
+  levels instead of assuming the agent is the left earbud.
+- [x] Battery reads accept the `0x5D` indication answer that AB157x firmware
+  sends after the one-byte acknowledgement, and the poll starts as soon as the
+  session is ready.
+- [x] ANC keeps the vendor dialect when a single frame is lost, retries the
+  write once, verifies the mode and uses the last tap as the winner.
+- [x] Losing the link clears the name, levels, noise mode and feature switches
+  everywhere (home, popup, overlay) and a late read cannot republish them.
 - [x] Sonabud branding and adaptive icon.
 - [x] First-launch onboarding with a Bluetooth rationale and permission request.
 - [x] Paired/connected audio devices are listed before the scan results.

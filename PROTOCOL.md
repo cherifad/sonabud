@@ -1081,17 +1081,26 @@ pending request must be treated as unsolicited status.
 ### 11.4 Battery
 
 The firmware answers `0x0CD6` per audio channel (`0` and `1`), but in **two
-frames**: a one-byte acknowledgement and then `status, channel, level`.
+frames**: a one-byte acknowledgement (type `0x5B`) and then the real answer
+`status, channel, level` as an **indication (`0x5D`)**. This is what FlyCC's
+`MmiStageTwsGetBattery` declares (`mRaceRespType = 0x5D`).
 
 ```
 TX 05 5A 03 00 D6 0C 00
-RX 00                       ← acknowledgement, not the answer
-RX 00 00 45                 ← status 0, channel 0, level 0x45 = 69 %
+RX 05 5B 03 00 D6 0C 00     ← acknowledgement, not the answer
+RX 05 5D 05 00 D6 0C 00 00 45  ← status 0, channel 0, level 0x45 = 69 %
 ```
 
-A request must therefore wait for the payload long enough to parse; taking the
-acknowledgement makes every read fail. Polling every 5 s also keeps the session
-warm, because the buds stop answering once they idle.
+A request must therefore wait for the payload long enough to parse **and**
+accept an indication as its answer. A queue that only completes on `0x5B`
+drops every real battery frame and reports a timeout on every read.
+`RaceCommandQueue.execute(..., acceptIndication = true)` is that opt-in; the
+relay `0x0D01` answer follows the same rule. Polling every 5 s also keeps the
+session warm, because the buds stop answering once they idle.
+
+The left/right labels come from the audio-channel NVKEY `0xF2B5`
+(`00 02` = agent is the right bud). When the NVKEY is unavailable,
+`0x0CD4` answers `status, isRight` and is the fallback.
 
 ### 11.5 Verified set-values
 
@@ -1111,9 +1120,17 @@ re-read, confirmed on hardware:
 
 ### 11.6 What this changed in Sonabud
 
-`YfyProtocol` + `YfyAncController` implement the vendor path (tried first, with
-the Airoha MMI opcode as fallback); `RaceCommandQueue` forwards unsolicited
-`0x5B` status frames and lets a request ignore its acknowledgement;
-`BudsSession` runs the handshake on `AB157*` chips, reads the levels per channel
-and exposes a liveness check; `BudsViewModel` polls every 5 s, applies pushed
-ANC/game-mode changes and keeps the last levels cached.
+`YfyProtocol` + `YfyAncController` implement the vendor path;
+`RaceCommandQueue` forwards unsolicited `0x5B` status frames, lets a request
+ignore its acknowledgement and, when asked, complete on a `0x5D` indication;
+`BudsSession` runs the handshake on `AB157*` chips, reads the levels per
+channel and keeps the protocol choice for the session. `BudsController` polls
+every 5 s, applies pushed ANC/game-mode changes, caches the last levels and
+clears the card when the link goes away.
+
+**ANC dialect rule**: on an `AB157*` chip the vendor channel is the only one
+that works, so a failed vendor read/write never switches the session to the
+Airoha MMI opcode. The dialect only changes on positive evidence (the vendor
+answer is not a settings array, or a non-`AB157*` chip was detected at
+handshake). A single dropped frame must not disable ANC for the rest of the
+session.
