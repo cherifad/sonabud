@@ -4,13 +4,22 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,11 +38,47 @@ import com.airbuds.companion.model.AncMode
 import com.airbuds.companion.ui.labelRes
 
 /**
- * Custom segmented control instead of the M3 one: the soft sliding pill and
- * flat surface read closer to iOS while staying fully theme-driven.
+ * Font scale at which the three labels stop fitting side by side.
+ *
+ * "Noise Cancelling" needs about 1.2 times its normal width, and at that point
+ * a segment is already narrower than the text, so the labels ellipsize.
+ */
+private const val STACK_ABOVE_FONT_SCALE = 1.2f
+
+/**
+ * Picks the noise-control mode.
+ *
+ * Below [STACK_ABOVE_FONT_SCALE] this is a soft segmented control: the sliding
+ * pill and flat surface read closer to iOS while staying theme-driven. Above
+ * it the same three choices stack into a radio list, because two-line wrapping
+ * does not save a single long word such as "Transparency".
  */
 @Composable
 fun AncSelector(
+    selected: AncMode,
+    onSelect: (AncMode) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    if (LocalDensity.current.fontScale >= STACK_ABOVE_FONT_SCALE) {
+        AncSelectorList(
+            selected = selected,
+            onSelect = onSelect,
+            modifier = modifier,
+            enabled = enabled,
+        )
+    } else {
+        AncSelectorSegments(
+            selected = selected,
+            onSelect = onSelect,
+            modifier = modifier,
+            enabled = enabled,
+        )
+    }
+}
+
+@Composable
+private fun AncSelectorSegments(
     selected: AncMode,
     onSelect: (AncMode) -> Unit,
     modifier: Modifier = Modifier,
@@ -53,7 +99,8 @@ fun AncSelector(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(4.dp)
-                .selectableGroup(),
+                .selectableGroup()
+                .height(IntrinsicSize.Min),
         ) {
             AncMode.entries.forEach { mode ->
                 val active = mode == selected
@@ -70,6 +117,8 @@ fun AncSelector(
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .fillMaxHeight()
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(container)
                         .selectable(
@@ -77,8 +126,7 @@ fun AncSelector(
                             enabled = enabled,
                             role = Role.RadioButton,
                             onClick = { onSelect(mode) },
-                        )
-                        .padding(vertical = 10.dp),
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -89,6 +137,55 @@ fun AncSelector(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AncSelectorList(
+    selected: AncMode,
+    onSelect: (AncMode) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+    ) {
+        AncMode.entries.forEachIndexed { index, mode ->
+            val active = mode == selected
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .selectable(
+                        selected = active,
+                        enabled = enabled,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(mode) },
+                    )
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = active, onClick = null, enabled = enabled)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = stringResource(mode.labelRes()),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = when {
+                        !enabled -> scheme.onSurface.copy(alpha = 0.5f)
+                        active -> scheme.onSurface
+                        else -> scheme.onSurfaceVariant
+                    },
+                    maxLines = 2,
+                )
+            }
+            if (index != AncMode.entries.lastIndex) {
+                HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.7f))
             }
         }
     }
