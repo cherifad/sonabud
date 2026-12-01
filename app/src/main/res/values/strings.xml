@@ -108,7 +108,7 @@
     <string name="onboarding_permissions_title">Nearby devices</string>
     <string name="onboarding_permissions_body">Sonabud needs the Nearby devices permission to find and connect your earbuds. It does not use your location.</string>
     <string name="onboarding_permissions_body_legacy">Android requires the Location permission to scan for Bluetooth devices. Sonabud does not track your location.</string>
-    <string name="onboarding_permissions_notifications">Notifications let the earbud card appear over other apps.</string>
+    <string name="onboarding_permissions_notifications">Notifications keep the session running in the background. The card can only float over other apps once you also allow \"Display over other apps\".</string>
     <string name="onboarding_permissions_pending">The permission is requested next.</string>
     <string name="onboarding_permissions_granted">Bluetooth access is allowed.</string>
     <string name="onboarding_permissions_denied">Permission denied. You can allow it later from the connect sheet.</string>
@@ -165,5 +165,5 @@
     <string name="settings_version">Sonabud %1$s</string>
     <string name="settings_overlay">Show over other apps</string>
     <string name="settings_overlay_on">Granted — the card can appear outside the app</string>
-    <string name="settings_overlay_off">Not granted — tap to allow the card outside the app</string>
+    <string name="settings_overlay_off">Not granted — allow Sonabud in Android settings</string>
 </resources>

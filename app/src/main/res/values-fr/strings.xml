@@ -108,7 +108,7 @@
     <string name="onboarding_permissions_title">Appareils à proximité</string>
     <string name="onboarding_permissions_body">Sonabud a besoin de l\'autorisation « Appareils à proximité » pour trouver et connecter vos écouteurs. Votre position n\'est pas utilisée.</string>
     <string name="onboarding_permissions_body_legacy">Android exige l\'autorisation de localisation pour scanner les appareils Bluetooth. Sonabud ne suit pas votre position.</string>
-    <string name="onboarding_permissions_notifications">Les notifications permettent à la fiche des écouteurs d\'apparaître par-dessus les autres applications.</string>
+    <string name="onboarding_permissions_notifications">Les notifications maintiennent la session active en arrière-plan. La fiche ne peut flotter par-dessus les autres applications qu\'après avoir aussi autorisé « Afficher par-dessus les autres applications ».</string>
     <string name="onboarding_permissions_pending">L\'autorisation sera demandée à l\'étape suivante.</string>
     <string name="onboarding_permissions_granted">L\'accès Bluetooth est autorisé.</string>
     <string name="onboarding_permissions_denied">Autorisation refusée. Vous pourrez l\'accorder plus tard depuis la fenêtre de connexion.</string>
@@ -165,5 +165,5 @@
     <string name="settings_version">Sonabud %1$s</string>
     <string name="settings_overlay">Afficher par-dessus les autres applications</string>
     <string name="settings_overlay_on">Autorisé — la fiche peut apparaître hors de l\'application</string>
-    <string name="settings_overlay_off">Non autorisé — appuyez pour activer l\'affichage hors de l\'application</string>
+    <string name="settings_overlay_off">Non autorisé — autorisez Sonabud dans les réglages Android</string>
 </resources>
