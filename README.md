@@ -36,7 +36,7 @@ earbuds connect or the case opens.
 <p align="center">
   <img src="docs/screenshots/overlay-demo.gif" width="300" alt="The overlay sliding in over another app">
 </p>
-<p align="center"><sub>The overlay sliding in over another app.</sub></p>
+<p align="center"><sub>The overlay sliding in over another app — <a href="docs/screenshots/overlay-demo.mp4?raw=true">60 fps MP4</a></sub></p>
 
 ## Download
 
