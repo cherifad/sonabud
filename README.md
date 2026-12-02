@@ -21,8 +21,17 @@ roadmap is in [`plan.md`](plan.md).
 |---|---|
 | ![Light home](docs/screenshots/home-light.png) | ![Dark home](docs/screenshots/home-dark.png) |
 
-Captured on a Nothing Phone with the earbuds connected: battery, the 24 h
-history and the noise-control block.
+Captured with the earbuds connected: battery, the 24 h history and the
+noise-control block.
+
+## The card
+
+| In the app | Over other apps |
+|---|---|
+| ![Popup card](docs/screenshots/overlay-inside.png) | ![System overlay](docs/screenshots/overlay-outside.png) |
+
+The same card opens from the home screen and floats over other apps when the
+earbuds connect or the case opens.
 
 ## Download
 
@@ -92,18 +101,10 @@ See [`AGENTS.md`](AGENTS.md) for the details.
 
 `.github/workflows/android.yml` runs `testDebugUnitTest`, `lintDebug`,
 `assembleDebug` and `assembleRelease` on every push and pull request. A `vX.Y.Z`
-tag publishes a GitHub Release with `app-release.apk`.
-
-In-app updates need a stable signature, or Android rejects the install. Set
-these repository secrets:
-
-- `RELEASE_KEYSTORE_BASE64` (`base64 -w0 release.jks`)
-- `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`
-
-Without them a release falls back to the runner's ephemeral debug key: fine for
-a one-off install, rejected across CI runs. A `v*` tag build fails when the
-signing secrets are missing, so an unsigned release is never published. No
-keystore is committed.
+tag publishes a GitHub Release with `Sonabud-vX.Y.Z.apk`, using the matching
+`CHANGELOG.md` section as its notes and checking that the APK carries every ABI.
+Releases are signed consistently, so the in-app updater can install them over
+each other.
 
 ## Structure
 
