@@ -33,6 +33,11 @@ noise-control block.
 The same card opens from the home screen and floats over other apps when the
 earbuds connect or the case opens.
 
+<p align="center">
+  <img src="docs/screenshots/overlay-demo.gif" width="300" alt="The overlay sliding in over another app">
+</p>
+<p align="center"><sub>The overlay sliding in over another app.</sub></p>
+
 ## Download
 
 Get `Sonabud-vX.Y.Z.apk` from the
