@@ -44,6 +44,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.airbuds.companion.MainActivity
 import com.airbuds.companion.R
+import com.airbuds.companion.data.preferences.AppLocales
 import com.airbuds.companion.data.preferences.AppPreferences
 import com.airbuds.companion.data.preferences.ThemeMode
 import com.airbuds.companion.model.AncMode
@@ -96,33 +97,28 @@ class AncActionCallback : ActionCallback {
 class BudsWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val labels = AncMode.entries.associateWith { context.getString(it.labelRes()) }
-        val appName = context.getString(R.string.app_name)
-        val openLabel = context.getString(R.string.widget_open)
-        val connectedLabel = context.getString(R.string.status_connected)
-        val notConnectedLabel = context.getString(R.string.status_not_connected)
-        val leftLabel = context.getString(R.string.battery_left_short)
-        val rightLabel = context.getString(R.string.battery_right_short)
-        val caseLabel = context.getString(R.string.battery_case)
         val openIntent = Intent(context, MainActivity::class.java)
         provideContent {
-            // Read the palette here, not in provideGlance: Glance reuses the
-            // session's composable for later updates, so a value captured
-            // outside would freeze the first render's theme.
-            val palette = widgetPalette(context)
+            // Resolve the palette and strings here, not in provideGlance:
+            // Glance reuses the session's composable for later updates, so a
+            // value captured outside would freeze the first render's theme and
+            // language. On Android 12 and older the forced language lives in a
+            // preference, hence the wrapped context.
+            val localized = AppLocales.wrap(context)
+            val labels = AncMode.entries.associateWith { localized.getString(it.labelRes()) }
             val state by BudsStateHolder.state.collectAsState()
             WidgetContent(
                 state = state,
                 labels = labels,
-                appName = appName,
-                openLabel = openLabel,
-                connectedLabel = connectedLabel,
-                notConnectedLabel = notConnectedLabel,
-                leftLabel = leftLabel,
-                rightLabel = rightLabel,
-                caseLabel = caseLabel,
+                appName = localized.getString(R.string.app_name),
+                openLabel = localized.getString(R.string.widget_open),
+                connectedLabel = localized.getString(R.string.status_connected),
+                notConnectedLabel = localized.getString(R.string.status_not_connected),
+                leftLabel = localized.getString(R.string.battery_left_short),
+                rightLabel = localized.getString(R.string.battery_right_short),
+                caseLabel = localized.getString(R.string.battery_case),
                 openIntent = openIntent,
-                palette = palette,
+                palette = widgetPalette(context),
             )
         }
     }

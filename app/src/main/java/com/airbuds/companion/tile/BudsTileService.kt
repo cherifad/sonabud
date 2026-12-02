@@ -2,6 +2,7 @@ package com.airbuds.companion.tile
 
 import android.annotation.SuppressLint
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -11,6 +12,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.airbuds.companion.MainActivity
 import com.airbuds.companion.R
+import com.airbuds.companion.data.preferences.AppLocales
 import com.airbuds.companion.model.AncMode
 import com.airbuds.companion.overlay.BudsStateHolder
 import com.airbuds.companion.ui.BudsUiState
@@ -27,6 +29,10 @@ import com.airbuds.companion.ui.labelRes
  * app/overlay; the tile is the one-tap access.
  */
 class BudsTileService : TileService() {
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocales.wrap(newBase))
+    }
 
     private val handler = Handler(Looper.getMainLooper())
 

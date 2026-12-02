@@ -3,6 +3,7 @@ package com.airbuds.companion.ui
 import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
+import android.os.Build
 import android.content.pm.ApplicationInfo
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -34,7 +35,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.airbuds.companion.BuildConfig
+import com.airbuds.companion.data.preferences.AppLocales
 import com.airbuds.companion.data.preferences.AppPreferences
+import com.airbuds.companion.data.preferences.LocaleMode
 import com.airbuds.companion.data.preferences.ThemeMode
 import com.airbuds.companion.overlay.OverlayPermission
 import com.airbuds.companion.ui.theme.BudsTheme
@@ -103,6 +106,7 @@ private fun BudsContent(
         mutableStateOf(appPreferences.showPopupOnConnect)
     }
     var onboardingDone by rememberSaveable { mutableStateOf(onboardingPreferences.completed) }
+    var localeMode by rememberSaveable { mutableStateOf(AppLocales.current(context)) }
 
     if (debuggable && showDiagnostics) {
         DiagnosticsScreen(onBack = { showDiagnostics = false })
@@ -233,6 +237,17 @@ private fun BudsContent(
         )
         SettingsSheet(
             visible = showSettings,
+            localeMode = localeMode,
+            onLocaleChange = { mode ->
+                localeMode = mode
+                AppLocales.set(context, mode)
+                budsViewModel.refreshWidgets()
+                // Android 13+ recreates the activity itself when the per-app
+                // locale changes; older releases have to do it here.
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    (context as? Activity)?.recreate()
+                }
+            },
             themeMode = themeMode,
             onThemeModeChange = { mode ->
                 onThemeModeChange(mode)

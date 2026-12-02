@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.airbuds.companion.BuildConfig
 import com.airbuds.companion.R
+import com.airbuds.companion.data.preferences.LocaleMode
 import com.airbuds.companion.data.preferences.ThemeMode
 
 /**
@@ -42,6 +43,8 @@ import com.airbuds.companion.data.preferences.ThemeMode
 @Composable
 fun SettingsSheet(
     visible: Boolean,
+    localeMode: LocaleMode,
+    onLocaleChange: (LocaleMode) -> Unit,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
     showPopupOnConnect: Boolean,
@@ -90,6 +93,29 @@ fun SettingsSheet(
                     )
                 }
                 Switch(checked = showPopupOnConnect, onCheckedChange = onShowPopupChange)
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Column(Modifier.padding(vertical = 16.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_language),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Spacer(Modifier.height(8.dp))
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    LocaleMode.entries.forEachIndexed { index, mode ->
+                        SegmentedButton(
+                            selected = localeMode == mode,
+                            onClick = { onLocaleChange(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = LocaleMode.entries.size,
+                            ),
+                            label = { Text(stringResource(mode.labelRes())) },
+                        )
+                    }
+                }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -243,4 +269,11 @@ private fun ThemeMode.labelRes(): Int = when (this) {
     ThemeMode.System -> R.string.theme_system
     ThemeMode.Light -> R.string.theme_light
     ThemeMode.Dark -> R.string.theme_dark
+}
+
+@StringRes
+private fun LocaleMode.labelRes(): Int = when (this) {
+    LocaleMode.System -> R.string.language_system
+    LocaleMode.English -> R.string.language_english
+    LocaleMode.French -> R.string.language_french
 }

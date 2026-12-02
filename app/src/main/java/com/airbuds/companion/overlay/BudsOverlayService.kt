@@ -46,6 +46,7 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.airbuds.companion.MainActivity
+import com.airbuds.companion.data.preferences.AppLocales
 import com.airbuds.companion.R
 import com.airbuds.companion.data.preferences.AppPreferences
 import com.airbuds.companion.data.preferences.ThemeMode
@@ -66,6 +67,11 @@ import com.airbuds.companion.ui.theme.BudsTheme
  * is in front and keeps it alive afterwards.
  */
 class BudsOverlayService : Service() {
+
+    // The card and the notification are localized with the rest of the app.
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocales.wrap(newBase))
+    }
 
     /**
      * Keeps the session alive for the whole process.
