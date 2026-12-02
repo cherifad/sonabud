@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -73,7 +74,6 @@ import com.airbuds.companion.R
 import com.airbuds.companion.data.ble.BlePermissions
 import com.airbuds.companion.model.AncMode
 import com.airbuds.companion.overlay.OverlayPermission
-import com.airbuds.companion.ui.components.BatteryPill
 import com.airbuds.companion.ui.components.BudsIllustration
 import com.airbuds.companion.ui.theme.InstrumentSerif
 import com.airbuds.companion.ui.theme.Success
@@ -522,156 +522,165 @@ private fun PermissionsHero(compact: Boolean) {
 }
 
 /**
- * A miniature of the real popup card: serif title, status, buds illustration,
- * the three battery pills and the labelled mode grid. The step explains where
- * the card shows up, so the drawing must be the card itself.
+ * A phone with the live card sitting where the overlay appears: bottom of the
+ * screen, over the app the user is in. The card keeps only what is read at a
+ * glance — name, status, the three levels and the mode row.
  */
 @Composable
 private fun OverlayHero(compact: Boolean) {
     val scheme = MaterialTheme.colorScheme
+    val phoneHeight = if (compact) 196.dp else 264.dp
+    val phoneWidth = phoneHeight * 0.52f
+    val phoneShape = RoundedCornerShape(if (compact) 20.dp else 28.dp)
+
+    Box(
+        modifier = Modifier.height(phoneHeight),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(phoneWidth)
+                .height(phoneHeight)
+                .clip(phoneShape)
+                .background(scheme.surfaceVariant.copy(alpha = 0.35f))
+                .border(1.5.dp, scheme.outline.copy(alpha = 0.55f), phoneShape),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(if (compact) 10.dp else 13.dp),
+            ) {
+                Box(
+                    Modifier
+                        .width(18.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(scheme.outlineVariant),
+                )
+                Spacer(Modifier.height(if (compact) 8.dp else 11.dp))
+                SkeletonLine(fraction = 0.55f)
+                Spacer(Modifier.height(7.dp))
+                SkeletonLine(fraction = 0.9f)
+                Spacer(Modifier.height(7.dp))
+                SkeletonLine(fraction = 0.72f)
+                Spacer(Modifier.height(if (compact) 8.dp else 11.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(if (compact) 40.dp else 54.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(scheme.outlineVariant.copy(alpha = 0.45f)),
+                )
+                Spacer(Modifier.height(8.dp))
+                SkeletonLine(fraction = 0.6f)
+            }
+
+            OverlayPreviewCard(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(8.dp)
+                    .fillMaxWidth(),
+                compact = compact,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SkeletonLine(fraction: Float) {
+    Box(
+        Modifier
+            .fillMaxWidth(fraction)
+            .height(6.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
+    )
+}
+
+/**
+ * The card itself, at phone scale: name and status, the three levels, and the
+ * mode row with the selected mode raised, exactly like the overlay.
+ */
+@Composable
+private fun OverlayPreviewCard(modifier: Modifier = Modifier, compact: Boolean) {
+    val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = Modifier.padding(vertical = 4.dp),
-        shape = RoundedCornerShape(26.dp),
+        modifier = modifier,
+        shape = RoundedCornerShape(if (compact) 12.dp else 14.dp),
         color = scheme.surface,
         border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.7f)),
-        shadowElevation = 16.dp,
+        shadowElevation = 8.dp,
     ) {
-        Column(
-            modifier = Modifier
-                .width(if (compact) 250.dp else 292.dp)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-        ) {
+        Column(Modifier.padding(horizontal = 8.dp, vertical = if (compact) 6.dp else 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = stringResource(R.string.app_name),
                     fontFamily = InstrumentSerif,
                     fontStyle = FontStyle.Italic,
-                    fontSize = if (compact) 14.sp else 16.sp,
+                    fontSize = if (compact) 9.sp else 11.sp,
                     color = scheme.onSurface,
+                    maxLines = 1,
                 )
                 Spacer(Modifier.weight(1f))
                 Box(
                     Modifier
-                        .size(5.dp)
+                        .size(4.dp)
                         .clip(CircleShape)
                         .background(Success),
                 )
-                Spacer(Modifier.width(5.dp))
+                Spacer(Modifier.width(3.dp))
                 Text(
                     text = stringResource(R.string.status_connected),
-                    fontSize = 8.sp,
+                    fontSize = if (compact) 5.sp else 6.sp,
                     color = Success,
-                )
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clip(CircleShape)
-                        .background(scheme.surfaceVariant.copy(alpha = 0.7f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = null,
-                        tint = scheme.onSurfaceVariant,
-                        modifier = Modifier.size(9.dp),
-                    )
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (compact) 40.dp else 52.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                BudsIllustration(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .aspectRatio(1.25f),
+                    maxLines = 1,
                 )
             }
-            Spacer(Modifier.height(6.dp))
-
+            Spacer(Modifier.height(if (compact) 5.dp else 7.dp))
             Row(Modifier.fillMaxWidth()) {
-                PreviewBattery(
-                    label = stringResource(R.string.battery_left_short),
-                    level = 82,
-                    modifier = Modifier.weight(1f),
-                )
-                PreviewBattery(
-                    label = stringResource(R.string.battery_right_short),
-                    level = 79,
-                    modifier = Modifier.weight(1f),
-                )
-                PreviewBattery(
-                    label = stringResource(R.string.battery_case),
-                    level = 64,
-                    modifier = Modifier.weight(1f),
-                )
+                PreviewLevel("LEFT", 82, Modifier.weight(1f), compact)
+                PreviewLevel("RIGHT", 79, Modifier.weight(1f), compact)
+                PreviewLevel("CASE", 64, Modifier.weight(1f), compact)
             }
-
-            Spacer(Modifier.height(8.dp))
-            HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.6f))
-            Spacer(Modifier.height(8.dp))
-
-            Column(
+            Spacer(Modifier.height(if (compact) 5.dp else 7.dp))
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(7.dp))
                     .background(scheme.surfaceVariant.copy(alpha = 0.55f))
-                    .padding(3.dp),
+                    .padding(2.dp),
             ) {
-                Row(Modifier.fillMaxWidth()) {
-                    PreviewMode(
-                        mode = AncMode.NoiseCancelling,
-                        selected = false,
-                        modifier = Modifier.weight(1f),
-                    )
-                    PreviewMode(
-                        mode = AncMode.Transparency,
-                        selected = false,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Spacer(Modifier.height(3.dp))
-                Row(Modifier.fillMaxWidth()) {
-                    PreviewMode(
-                        mode = AncMode.Adaptive,
-                        selected = false,
-                        modifier = Modifier.weight(1f),
-                    )
-                    PreviewMode(
-                        mode = AncMode.Off,
-                        selected = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                PreviewModeIcon(AncMode.NoiseCancelling, selected = false, compact)
+                PreviewModeIcon(AncMode.Transparency, selected = false, compact)
+                PreviewModeIcon(AncMode.Adaptive, selected = false, compact)
+                PreviewModeIcon(AncMode.Off, selected = true, compact)
             }
         }
     }
 }
 
 @Composable
-private fun PreviewBattery(label: String, level: Int, modifier: Modifier = Modifier) {
+private fun PreviewLevel(
+    label: String,
+    level: Int,
+    modifier: Modifier,
+    compact: Boolean,
+) {
     val scheme = MaterialTheme.colorScheme
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = label.uppercase(),
-            fontSize = 7.sp,
-            letterSpacing = 0.6.sp,
+            text = label,
+            fontSize = if (compact) 4.sp else 5.sp,
+            letterSpacing = 0.4.sp,
             color = scheme.onSurfaceVariant,
             maxLines = 1,
         )
-        Spacer(Modifier.height(4.dp))
-        BatteryPill(level = level, modifier = Modifier.size(width = 13.dp, height = 24.dp))
-        Spacer(Modifier.height(3.dp))
         Text(
             text = "$level%",
-            fontSize = 11.sp,
+            fontSize = if (compact) 8.sp else 9.sp,
             fontWeight = FontWeight.SemiBold,
             color = Success,
         )
@@ -679,29 +688,21 @@ private fun PreviewBattery(label: String, level: Int, modifier: Modifier = Modif
 }
 
 @Composable
-private fun PreviewMode(mode: AncMode, selected: Boolean, modifier: Modifier = Modifier) {
+private fun RowScope.PreviewModeIcon(mode: AncMode, selected: Boolean, compact: Boolean) {
     val scheme = MaterialTheme.colorScheme
-    Row(
-        modifier = modifier
-            .height(22.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(if (selected) scheme.surface else Color.Transparent)
-            .padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .height(if (compact) 14.dp else 16.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (selected) scheme.surface else Color.Transparent),
+        contentAlignment = Alignment.Center,
     ) {
         Icon(
             painter = painterResource(mode.iconRes()),
             contentDescription = null,
             tint = if (selected) scheme.onSurface else scheme.onSurfaceVariant,
-            modifier = Modifier.size(10.dp),
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            text = stringResource(mode.labelRes()),
-            fontSize = 8.sp,
-            color = if (selected) scheme.onSurface else scheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.size(if (compact) 7.dp else 8.dp),
         )
     }
 }
