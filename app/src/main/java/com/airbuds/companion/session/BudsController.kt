@@ -28,6 +28,7 @@ import com.airbuds.companion.data.ble.ScannedDevice
 import com.airbuds.companion.data.ble.SppTransport
 import com.airbuds.companion.data.ble.YfyBatteryParser
 import com.airbuds.companion.data.ble.YfyProtocol
+import com.airbuds.companion.data.ble.YfySettingsSnapshot
 import com.airbuds.companion.data.history.BatteryHistoryStore
 import com.airbuds.companion.data.history.BatterySample
 import com.airbuds.companion.data.preferences.DeviceMemory
@@ -940,6 +941,50 @@ class BudsController private constructor(private val app: Application) {
     }
 
     /**
+     * Debug-only: publishes a plausible connected session.
+     *
+     * Used by the preview broadcast and the README screenshots so the popup,
+     * overlay, notification and widget can be rendered on an emulator without
+     * earbuds. The guard keeps it inert in release builds.
+     */
+    fun applyDemoSession() {
+        if (!BuildConfig.DEBUG) return
+        _uiState.value = BudsUiState(
+            connection = BudsConnection.Ready(DEMO_ADDRESS),
+            deviceName = DEMO_DEVICE_NAME,
+            chipName = "AB1571AM_EARBUDS",
+            battery = BudsBattery(
+                leftPercent = 82,
+                rightPercent = 79,
+                casePercent = 64,
+                agentPercent = 82,
+                partnerPercent = 79,
+            ),
+            caseUpdatedAt = System.currentTimeMillis(),
+            anc = AncMode.Off,
+            ancAvailable = true,
+            settings = YfySettingsSnapshot(
+                inEarDetection = true,
+                voiceCommand = false,
+                gameMode = false,
+                windNoiseReduction = true,
+                ancMode = AncMode.Off,
+                ancFilter = 2,
+                eqPresetCount = 10,
+                headTracking = 3,
+                conversationAwareness = true,
+            ),
+            eqIndex = 3,
+        )
+    }
+
+    /** Debug-only: drops the preview session again. */
+    fun clearDemoSession() {
+        if (!BuildConfig.DEBUG) return
+        _uiState.value = BudsUiState()
+    }
+
+    /**
      * Re-renders the home-screen widgets.
      *
      * The card palette follows the in-app theme, and a preference change does
@@ -1206,5 +1251,9 @@ class BudsController private constructor(private val app: Application) {
 
         /** A Find Me alert stops itself after a minute. */
         private const val FIND_ME_TIMEOUT_MS = 60_000L
+
+        /** Fake identity used by the debug preview session. */
+        const val DEMO_ADDRESS = "00:11:22:33:44:55"
+        const val DEMO_DEVICE_NAME = "Sonabud Buds"
     }
 }

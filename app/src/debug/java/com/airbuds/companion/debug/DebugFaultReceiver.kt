@@ -1,5 +1,6 @@
 package com.airbuds.companion.debug
 
+import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -7,6 +8,8 @@ import android.util.Log
 import com.airbuds.companion.data.ble.DebugFaults
 import com.airbuds.companion.data.ble.RaceIds
 import com.airbuds.companion.data.ble.YfyProtocol
+import com.airbuds.companion.overlay.BudsOverlayService
+import com.airbuds.companion.session.BudsController
 
 /**
  * Debug-only fault injection for the on-device validation protocol.
@@ -63,6 +66,21 @@ class DebugFaultReceiver : BroadcastReceiver() {
                 count = intent.getIntExtra(EXTRA_COUNT, 3),
             )
 
+            // README and UI previews: publish a fake connected session so the
+            // popup, overlay and widget can be rendered without earbuds.
+            ACTION_DEMO_SESSION -> withController(context) { it.applyDemoSession() }
+
+            ACTION_DEMO_OVERLAY -> withController(context) { controller ->
+                controller.applyDemoSession()
+                BudsOverlayService.start(context)
+                BudsOverlayService.show(context)
+            }
+
+            ACTION_DEMO_CLEAR -> withController(context) { controller ->
+                controller.clearDemoSession()
+                BudsOverlayService.hide(context)
+            }
+
             ACTION_CLEAR -> DebugFaults.clear()
 
             else -> {
@@ -71,6 +89,11 @@ class DebugFaultReceiver : BroadcastReceiver() {
             }
         }
         Log.w(TAG, "Fault '$action' applied, armed=${DebugFaults.isArmed()}")
+    }
+
+    private fun withController(context: Context, block: (BudsController) -> Unit) {
+        val application = context.applicationContext as? Application ?: return
+        block(BudsController.get(application))
     }
 
     companion object {
@@ -85,6 +108,9 @@ class DebugFaultReceiver : BroadcastReceiver() {
         const val ACTION_DROP_NEXT_ANC_READ = "drop_next_anc_read"
         const val ACTION_DROP_NEXT_BATTERY = "drop_next_battery"
         const val ACTION_CLEAR = "clear"
+        const val ACTION_DEMO_SESSION = "demo_session"
+        const val ACTION_DEMO_OVERLAY = "demo_overlay"
+        const val ACTION_DEMO_CLEAR = "demo_clear"
 
         private const val TAG = "DebugFaults"
     }
